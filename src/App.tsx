@@ -10,6 +10,8 @@ import { Menu, Plus, MessageSquare, Search, Paperclip, Mic, ArrowUp, Sparkles, G
 type Attachment = { name: string; type: string; text?: string; dataUrl?: string };
 type Message = { role: 'user' | 'assistant'; text: string; image?: string };
 type Chat = { id: string; title: string; messages: Message[]; updatedAt: number };
+type AdvancedSettings = { temperature:number; maxTokens:number; topP:number; timeout:number; systemPrompt:string; memory:boolean; contextWindow:number; maxFileMb:number; slideStyle:string; slideCount:number; language:string };
+const DEFAULT_SETTINGS: AdvancedSettings = { temperature:0.7, maxTokens:3000, topP:1, timeout:60000, systemPrompt:'Você é o Veloce AI, um assistente útil e cuidadoso. Responda em português brasileiro, com clareza e honestidade.', memory:true, contextWindow:20, maxFileMb:20, slideStyle:'Moderno', slideCount:8, language:'pt-BR' };
 const DEFAULT_MODEL = 'openrouter/free';
 const API_ENDPOINT = 'https://veloce-ai-maxdiogo559-byte.vercel.app/api/chat';
 
@@ -25,6 +27,10 @@ export default function App() {
   const [model, setModel] = useState(() => localStorage.getItem('veloce-model') || DEFAULT_MODEL);
   const [modelDraft, setModelDraft] = useState(model);
   const [theme, setTheme] = useState(() => localStorage.getItem('veloce-theme') || 'dark');
+  const [advanced, setAdvanced] = useState<AdvancedSettings>(() => { try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem('veloce-settings') || '{}') }; } catch { return DEFAULT_SETTINGS; } });
+  const [advancedDraft, setAdvancedDraft] = useState<AdvancedSettings>(advanced);
+  const [mode, setMode] = useState('chat');
+  const [aborter, setAborter] = useState<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [listening, setListening] = useState(false);
@@ -36,6 +42,7 @@ export default function App() {
 
   useEffect(() => { localStorage.setItem('veloce-chats', JSON.stringify(chats.slice(0, 60))); }, [chats]);
   useEffect(() => { localStorage.setItem('veloce-theme', theme); }, [theme]);
+  useEffect(() => { localStorage.setItem('veloce-settings', JSON.stringify(advanced)); }, [advanced]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, busy]);
   const filteredChats = useMemo(() => chats.filter(c => c.title.toLowerCase().includes(search.toLowerCase())), [chats, search]);
 
@@ -52,7 +59,7 @@ export default function App() {
   const saveSettings = () => {
     const k = keyDraft.trim(); const m = modelDraft.trim() || DEFAULT_MODEL;
     if (k) localStorage.setItem('veloce-openrouter-key', k); else localStorage.removeItem('veloce-openrouter-key');
-    localStorage.setItem('veloce-model', m); setApiKey(k); setModel(m); setSettingsOpen(false);
+    localStorage.setItem('veloce-model', m); setApiKey(k); setModel(m); setAdvanced(advancedDraft); setSettingsOpen(false);
     setNotice('Configurações salvas neste aparelho.');
   };
 
@@ -109,25 +116,24 @@ export default function App() {
   const send = async () => {
     const question = prompt.trim();
     if ((!question && !attachment) || busy) return;
-    if (!apiKey && !window.location.hostname.includes('localhost')) {
-      setKeyDraft(''); setModelDraft(model); setSettingsOpen(true);
-      setNotice('Adicione sua chave OpenRouter nas configurações para ativar a IA.'); return;
-    }
+    // A chave do servidor é preferida; a chave local é opcional.
     const attachedText = attachment?.text ? '\n\nConteúdo do arquivo ' + attachment.name + ':\n' + attachment.text : '';
     const userText = (question || 'Analise o anexo, por favor.') + attachedText;
     const userMessage: Message = { role: 'user', text: question || 'Anexo: ' + (attachment?.name || ''), image: attachment?.dataUrl };
     const next = [...messages, userMessage];
     setMessages([...next, { role: 'assistant', text: '' }]); setPrompt(''); setAttachment(null); setBusy(true);
+    const controller = new AbortController(); setAborter(controller);
+    const timeoutId = window.setTimeout(() => controller.abort(), advanced.timeout);
     try {
       const content: any[] = [{ type: 'text', text: userText }];
       if (userMessage.image) content.push({ type: 'image_url', image_url: { url: userMessage.image } });
       const apiMessages = [
-        { role: 'system', content: 'Você é o Veloce AI, um assistente útil, rápido e cuidadoso. Responda em português brasileiro por padrão. Seja claro e honesto sobre limitações.' },
-        ...next.map((m, i) => ({ role: m.role, content: m.role === 'user' && i === next.length - 1 ? (userMessage.image ? content : userText) : m.text }))
+        { role: 'system', content: advanced.systemPrompt },
+        ...next.slice(advanced.memory ? -advanced.contextWindow : -1).map((m, i, arr) => ({ role: m.role, content: m.role === 'user' && i === arr.length - 1 ? (userMessage.image ? content : userText) : m.text }))
       ];
       const response = await fetch(API_ENDPOINT, {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'X-OpenRouter-Key': apiKey } : {}) },
-        body: JSON.stringify({ model, messages: apiMessages, stream: true, temperature: 0.7, max_tokens: 3000 })
+        body: JSON.stringify({ model, messages: apiMessages, stream: true, temperature: advanced.temperature, top_p: advanced.topP, max_tokens: advanced.maxTokens }), signal: controller.signal
       });
       if (!response.ok) {
         const detail = await response.text();
@@ -148,11 +154,12 @@ export default function App() {
       const completed = [...next, { role: 'assistant' as const, text: answer || 'Não recebi texto do modelo. Tente novamente.' }];
       setMessages(completed); saveCurrent(completed);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro de conexão.';
+      const msg = controller.signal.aborted ? 'Tempo limite excedido ou geração interrompida.' : err instanceof Error ? err.message : 'Erro de conexão.';
       const failed = [...next, { role: 'assistant' as const, text: '⚠️ ' + msg }];
       setMessages(failed); saveCurrent(failed);
-    } finally { setBusy(false); }
+    } finally { window.clearTimeout(timeoutId); setAborter(null); setBusy(false); }
   };
+  const stopGeneration = () => aborter?.abort();
   const exportChat = () => {
     const body = messages.map(m => (m.role === 'user' ? 'Você' : 'Veloce AI') + ':\n' + m.text).join('\n\n');
     const blob = new Blob([body], { type: 'text/plain;charset=utf-8' }); const url = URL.createObjectURL(blob);
@@ -169,7 +176,7 @@ export default function App() {
       <div className="history-search"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar conversas"/></div>
       <div className="nav-label recent">RECENTES</div>
       <div className="history-list">{filteredChats.map(chat => <div className={'history-row ' + (chat.id === activeId ? 'selected' : '')} key={chat.id}><button className="history" onClick={() => openChat(chat)}>{chat.title}</button><button className="delete-chat" onClick={() => removeChat(chat.id)} aria-label="Excluir conversa"><Trash2 size={14}/></button></div>)}</div>
-      <div className="side-bottom"><button className="nav-item" onClick={() => { setKeyDraft(apiKey); setModelDraft(model); setSettingsOpen(true); }}><Settings/> Configurações</button><div className="profile"><div className="avatar">V</div><div><b>Veloce AI</b><small>{apiKey ? 'OpenRouter configurado' : 'Configure seu modelo'}</small></div></div></div>
+      <div className="side-bottom"><button className="nav-item" onClick={() => { setKeyDraft(apiKey); setModelDraft(model); setAdvancedDraft(advanced); setSettingsOpen(true); }}><Settings/> Configurações</button><div className="profile"><div className="avatar">V</div><div><b>Veloce AI</b><small>{apiKey ? 'OpenRouter configurado' : 'Configure seu modelo'}</small></div></div></div>
     </aside>
     <main className="main">
       <header><button className="icon-btn mobile" onClick={() => setMenu(!menu)} aria-label="Abrir menu"><Menu/></button><div className="model">Veloce AI <span>• {model}</span></div><div className="header-actions"><button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Alternar tema">{theme === 'dark' ? <Sun/> : <Moon/>}</button>{messages.length > 0 && <button className="icon-btn" onClick={exportChat} title="Exportar conversa"><Download/></button>}<button className="icon-btn desktop" onClick={() => setMenu(!menu)} aria-label="Menu"><PanelLeftClose/></button></div></header>
@@ -183,8 +190,8 @@ export default function App() {
       </section>
       <footer>
         {attachment && <div className="attachment-chip">{attachment.dataUrl && <img src={attachment.dataUrl} alt="Prévia"/>}<span>{attachment.name}</span><button onClick={() => setAttachment(null)} aria-label="Remover anexo"><X size={15}/></button></div>}
-        <div className="composer"><textarea value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Pergunte ao Veloce AI…" rows={1}/>
-          <div className="composer-actions"><div><button className="tool" title="Anexar arquivo" onClick={() => fileRef.current?.click()}><Paperclip/></button><button className="tool" title="Tirar foto" onClick={takePhoto}><Camera size={18}/></button><button className={listening ? 'tool listening' : 'tool'} title="Ditado por voz" onClick={startVoice}><Mic/></button></div><button className="send" onClick={send} disabled={busy || (!prompt.trim() && !attachment)} aria-label="Enviar"><ArrowUp/></button></div>
+        <div className="composer"><div className="composer-mode"><select value={mode} onChange={e => setMode(e.target.value)}><option value="chat">Chat normal</option><option value="file">Análise de arquivo</option><option value="slides">Criar roteiro de slides</option></select><span>{prompt.length} caracteres</span></div><textarea value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Pergunte ao Veloce AI…" rows={1}/>
+          <div className="composer-actions"><div><button className="tool" title="Anexar arquivo" onClick={() => fileRef.current?.click()}><Paperclip/></button><button className="tool" title="Tirar foto" onClick={takePhoto}><Camera size={18}/></button><button className={listening ? 'tool listening' : 'tool'} title="Ditado por voz" onClick={startVoice}><Mic/></button></div>{busy ? <button className="send" onClick={stopGeneration} aria-label="Parar geração"><X/></button> : <button className="send" onClick={send} disabled={!prompt.trim() && !attachment} aria-label="Enviar"><ArrowUp/></button>}</div>
         </div>
         <input ref={fileRef} type="file" hidden accept="image/*,.txt,.md,.csv,.json,.xml,.html,.pdf,.js,.ts,.css,.py" onChange={e => { readFile(e.target.files?.[0]); e.currentTarget.value=''; }}/>
         <small className="disclaimer">O Veloce AI pode cometer erros. Confira informações importantes.</small>
@@ -195,6 +202,19 @@ export default function App() {
       <p className="helper">Crie sua chave em <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">openrouter.ai/keys</a>. Não compartilhe sua chave. Para uso público, configure-a no servidor, não no APK.</p>
       <label className="field-label" htmlFor="model-select">Modelo de IA</label><select id="model-select" className="key-input" value={modelDraft} onChange={e => setModelDraft(e.target.value)}><option value="openrouter/free">Roteador de modelos gratuitos (automático)</option><option value="meta-llama/llama-3.3-70b-instruct:free">Llama 3.3 70B (gratuito, se disponível)</option><option value="google/gemma-3-27b-it:free">Gemma 3 27B (gratuito, se disponível)</option><option value="qwen/qwen3-4b:free">Qwen 3 4B (gratuito, se disponível)</option></select>
       <div className="settings-info"><SlidersHorizontal size={16}/> O catálogo e os limites gratuitos podem mudar conforme o OpenRouter.</div>
+      <div className="advanced-grid">
+        <label>Temperatura <b>{advancedDraft.temperature.toFixed(1)}</b><input type="range" min="0" max="2" step="0.1" value={advancedDraft.temperature} onChange={e=>setAdvancedDraft({...advancedDraft,temperature:Number(e.target.value)})}/></label>
+        <label>Top-p <b>{advancedDraft.topP.toFixed(2)}</b><input type="range" min="0.1" max="1" step="0.05" value={advancedDraft.topP} onChange={e=>setAdvancedDraft({...advancedDraft,topP:Number(e.target.value)})}/></label>
+        <label>Máximo de tokens<input type="number" min="128" max="12000" value={advancedDraft.maxTokens} onChange={e=>setAdvancedDraft({...advancedDraft,maxTokens:Math.max(128,Math.min(12000,Number(e.target.value)||128))})}/></label>
+        <label>Timeout (segundos)<input type="number" min="10" max="180" value={advancedDraft.timeout/1000} onChange={e=>setAdvancedDraft({...advancedDraft,timeout:Math.max(10,Math.min(180,Number(e.target.value)||10))*1000})}/></label>
+        <label>Janela de contexto<input type="number" min="1" max="60" value={advancedDraft.contextWindow} onChange={e=>setAdvancedDraft({...advancedDraft,contextWindow:Math.max(1,Math.min(60,Number(e.target.value)||1))})}/></label>
+        <label>Limite por arquivo (MB)<input type="number" min="1" max="50" value={advancedDraft.maxFileMb} onChange={e=>setAdvancedDraft({...advancedDraft,maxFileMb:Math.max(1,Math.min(50,Number(e.target.value)||1))})}/></label>
+        <label>Estilo dos slides<select value={advancedDraft.slideStyle} onChange={e=>setAdvancedDraft({...advancedDraft,slideStyle:e.target.value})}><option>Moderno</option><option>Minimalista</option><option>Corporativo</option><option>Acadêmico</option></select></label>
+        <label>Quantidade padrão de slides<input type="number" min="3" max="30" value={advancedDraft.slideCount} onChange={e=>setAdvancedDraft({...advancedDraft,slideCount:Math.max(3,Math.min(30,Number(e.target.value)||3))})}/></label>
+        <label>Idioma<select value={advancedDraft.language} onChange={e=>setAdvancedDraft({...advancedDraft,language:e.target.value})}><option value="pt-BR">Português</option><option value="en">English</option><option value="es">Español</option></select></label>
+      </div>
+      <label className="field-label">System prompt editável</label><textarea className="key-input prompt-settings" value={advancedDraft.systemPrompt} onChange={e=>setAdvancedDraft({...advancedDraft,systemPrompt:e.target.value})}/>
+      <label className="toggle-setting"><input type="checkbox" checked={advancedDraft.memory} onChange={e=>setAdvancedDraft({...advancedDraft,memory:e.target.checked})}/> Usar histórico como memória de conversa</label>
       <div className="modal-actions"><button className="secondary-btn" onClick={() => { setKeyDraft(''); setModelDraft(DEFAULT_MODEL); }}>Limpar</button><button className="primary-btn" onClick={saveSettings}>Salvar configurações</button></div></section></div>}
     {notice && <button className="toast" onClick={() => setNotice('')}>{notice} <X size={14}/></button>}
   </div>;
