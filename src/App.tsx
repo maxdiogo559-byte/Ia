@@ -4,6 +4,10 @@ import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import mammoth from 'mammoth/mammoth.browser';
+import * as XLSX from 'xlsx';
+import pptxgen from 'pptxgenjs';
+import { createWorker } from 'tesseract.js';
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 import { ideaCategories } from './ideas';
 import { Menu, Plus, MessageSquare, Search, Paperclip, Mic, ArrowUp, Sparkles, Globe, Code2, FileText, Settings, PanelLeftClose, X, Volume2, LoaderCircle, Camera, Copy, Download, Trash2, Sun, Moon, Pencil, SquarePen, Image as ImageIcon, SlidersHorizontal } from 'lucide-react';
@@ -85,9 +89,34 @@ export default function App() {
     try {
       if (file.type.startsWith('image/')) {
         const reader = new FileReader();
-        reader.onload = () => setAttachment({ name: file.name, type: file.type, dataUrl: String(reader.result || '') });
+        reader.onload = async () => {
+          const dataUrl=String(reader.result||'');
+          setAttachment({name:file.name,type:file.type,dataUrl});
+          try {
+            setNotice('Executando OCR na imagem…');
+            const worker=await createWorker('por+eng');
+            const result=await worker.recognize(file);
+            await worker.terminate();
+            const extracted=result.data.text.trim();
+            setAttachment({name:file.name,type:file.type,dataUrl,text:extracted||'Nenhum texto reconhecível foi encontrado na imagem.'});
+            setNotice(extracted?'OCR concluído. Texto extraído e anexado à conversa.':'OCR concluído, mas nenhum texto foi identificado.');
+          } catch(error) { console.error(error); setNotice('Imagem anexada. Não foi possível executar OCR neste momento.'); }
+        };
         reader.onerror = () => setNotice('Não foi possível abrir a imagem.');
         reader.readAsDataURL(file); return;
+      }
+      if (file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || /\.docx$/i.test(file.name)) {
+        const result=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});
+        setAttachment({name:file.name,type:file.type||'application/vnd.openxmlformats-officedocument.wordprocessingml.document',text:result.value.slice(0,100000)});
+        if(result.messages.length) setNotice('DOCX lido. Elementos complexos de formatação podem não aparecer no texto extraído.');
+        return;
+      }
+      if (file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || file.type === 'application/vnd.ms-excel' || /\.(xlsx|xls)$/i.test(file.name)) {
+        const workbook=XLSX.read(await file.arrayBuffer(),{type:'array'});
+        const extracted=workbook.SheetNames.map(name=>'ABA: '+name+'\n'+XLSX.utils.sheet_to_csv(workbook.Sheets[name])).join('\n\n');
+        setAttachment({name:file.name,type:file.type||'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',text:extracted.slice(0,100000)});
+        if(extracted.length>100000) setNotice('Planilha lida. Conteúdo limitado a 100 mil caracteres.');
+        return;
       }
       if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
         const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
@@ -220,7 +249,7 @@ export default function App() {
         <div className="composer"><div className="composer-mode"><select value={mode} onChange={e => setMode(e.target.value)}><option value="chat">Chat normal</option><option value="explain">Explicar simples</option><option value="summarize">Resumir</option><option value="review">Revisar texto</option><option value="code">Programar</option><option value="plan">Planejar</option><option value="brainstorm">Brainstorming</option><option value="translate">Traduzir</option><option value="file">Análise de arquivo</option><option value="slides">Criar roteiro de slides</option></select><span>{prompt.length} caracteres</span></div><textarea style={{fontSize:fontSize+'px'}} value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Pergunte ao Veloce AI…" rows={1}/>
           <div className="composer-actions"><div><button className="tool" title="Anexar arquivo" onClick={() => fileRef.current?.click()}><Paperclip/></button><button className="tool" title="Tirar foto" onClick={takePhoto}><Camera size={18}/></button><button className={listening ? 'tool listening' : 'tool'} title="Ditado por voz" onClick={startVoice}><Mic/></button></div>{busy ? <button className="send" onClick={stopGeneration} aria-label="Parar geração"><X/></button> : <button className="send" onClick={() => send()} disabled={!prompt.trim() && !attachment} aria-label="Enviar"><ArrowUp/></button>}</div>
         </div>
-        <input ref={fileRef} type="file" hidden accept="image/*,.txt,.md,.csv,.json,.xml,.html,.pdf,.js,.ts,.css,.py" onChange={e => { readFile(e.target.files?.[0]); e.currentTarget.value=''; }}/>
+        <input ref={fileRef} type="file" hidden accept="image/*,.txt,.md,.csv,.json,.xml,.html,.pdf,.docx,.xlsx,.xls,.js,.ts,.css,.py" onChange={e => { readFile(e.target.files?.[0]); e.currentTarget.value=''; }}/>
         <small className="disclaimer">O Veloce AI pode cometer erros. Confira informações importantes.</small>
       </footer>
     </main>{menu && <button className="scrim" onClick={() => setMenu(false)} aria-label="Fechar menu"/>}
