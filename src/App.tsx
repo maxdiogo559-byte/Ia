@@ -43,13 +43,13 @@ export default function App() {
   const readFile = async (file?: File) => {
     if (!file) return;
     try {
-      const isText = file.type.startsWith('text/') || /\\.(txt|md|csv|json|xml|html)$/i.test(file.name);
+      const isText = file.type.startsWith('text/') || /\.(txt|md|csv|json|xml|html)$/i.test(file.name);
       if (isText) {
         const text = await file.text();
         setAttachment({ name: file.name, type: file.type || 'text/plain', text: text.slice(0, 24000) });
         return;
       }
-      if (file.type === 'application/pdf' || /\\.pdf$/i.test(file.name)) {
+      if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
         const data = await file.arrayBuffer();
         const pdf = await pdfjsLib.getDocument({ data }).promise;
         const pageTexts: string[] = [];
@@ -58,7 +58,7 @@ export default function App() {
           const content = await page.getTextContent();
           pageTexts.push(content.items.map(item => ('str' in item ? item.str : '')).join(' '));
         }
-        const extracted = pageTexts.join('\\n\\n').trim();
+        const extracted = pageTexts.join('\n\n').trim();
         setAttachment({
           name: file.name,
           type: 'application/pdf',
