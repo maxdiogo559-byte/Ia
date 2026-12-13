@@ -168,7 +168,7 @@ export default function App() {
     const next=[...messages,userMessage];
     setMessages([...next,{role:'assistant',text:'Gerando imagem com Nano Banana…'}]);
     try{
-      const response=await fetch('/api/generate-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:imagePrompt})});
+      const response=await fetch('https://veloce-ai-maxdiogo559-byte.vercel.app/api/generate-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:imagePrompt})});
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||'Falha na geração de imagem.');
       const image='data:'+(data.mimeType||'image/png')+';base64,'+data.image;
