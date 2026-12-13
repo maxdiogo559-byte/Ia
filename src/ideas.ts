@@ -1,0 +1,17 @@
+export const ideaCategories = [
+  { title: 'Interface e navegação', items: [
+    'Tema escuro, claro e automático','Temas de cor personalizados','Modo compacto','Pesquisa dentro da conversa','Favoritar conversas','Fixar chats no topo','Arquivar conversas','Renomear chats','Duplicar conversa','Ramificar respostas','Copiar resposta com um clique','Copiar código individual','Numeração de linhas','Modo leitura sem distrações','Contador de caracteres e tokens','Atalho Ctrl/Cmd + K','Atalho Ctrl/Cmd + /','Indicador de conexão e API','Parar geração','Tentar novamente em falhas'
+  ]},
+  { title: 'Arquivos e leitura de documentos', items: [
+    'PDF com extração e sumário','Planilhas XLSX e CSV','DOCX, TXT e Markdown','OCR e análise de imagens','Múltiplos arquivos por mensagem','Arrastar e soltar arquivos','Colar imagens da área de transferência','Validar extensão do arquivo','Validar tamanho máximo','Progresso de upload e leitura','Cartão com nome, tipo e tamanho','Selecionar páginas de PDF','Extrair tabelas para Markdown/CSV','Comparar dois arquivos','Perguntas sugeridas sobre arquivos','Resumo executivo de documentos','Buscar termos dentro do arquivo','Vincular arquivos à conversa','Remover arquivo do contexto','Explicar erro de arquivo protegido'
+  ]},
+  { title: 'Criação de slides e apresentações', items: [
+    'Gerar apresentação por comando','Escolher quantidade de slides','Definir público-alvo','Definir tom da apresentação','Títulos, tópicos e notas do apresentador','Pré-visualização slide a slide','Editar texto de um slide','Regenerar somente um slide','Adicionar e remover slides','Sugerir layout por slide','Exportar PPTX','Exportar roteiro em Markdown/PDF','Modo de apresentação em tela cheia','Criar slides a partir de PDF','Criar slides a partir de planilha','Perguntas prováveis do público','Versão pitch de 3 minutos','Versão completa','Padronizar tipografia','Histórico de apresentações'
+  ]},
+  { title: 'Produtividade e modos de resposta', items: [
+    'Modo explicar de forma simples','Modo resumir','Modo revisar texto','Modo programação','Modo planejamento','Prompts salvos','Biblioteca de templates','Resolver passo a passo','Correção de gramática e clareza','Tradutor com formatação preservada','Brainstorming com opções','Extrair tarefas e cronograma','Tabelas comparativas','Checklists operacionais','Fórmulas matemáticas legíveis','Formatação de listas e citações','Exportar conversa em MD/TXT/JSON','Compartilhar conversa','Sugestões de próximos passos','Controle de tamanho da resposta'
+  ]},
+  { title: 'Segurança, configurações e estabilidade', items: [
+    'Painel de configurações por abas','Restaurar configurações padrão','Salvar preferências automaticamente','Importar configurações JSON','Exportar configurações JSON','Documentar variáveis .env','Manter segredos somente no backend','Validar payload da API','Tratamento de erros HTTP','Mensagens de erro em português','Logs detalhados no servidor','Timeout configurável','Retry com backoff exponencial','Bloquear envios duplicados','Sanitizar conteúdo contra XSS','Rate limit por usuário/IP','Fallback para modelo alternativo','Medição de latência','Testes automatizados de API','TypeScript e lint sem erros','Painel de diagnóstico','Aviso de contexto próximo do limite','Resumo automático de conversas longas','Bloquear entradas vazias ou inválidas','Documentação e checklist pré-deploy'
+  ]}
+] as const;
