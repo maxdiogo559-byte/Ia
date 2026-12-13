@@ -11,8 +11,8 @@ import { Menu, Plus, MessageSquare, Search, Paperclip, Mic, ArrowUp, Sparkles, G
 type Attachment = { name: string; type: string; text?: string; dataUrl?: string };
 type Message = { role: 'user' | 'assistant'; text: string; image?: string };
 type Chat = { id: string; title: string; messages: Message[]; updatedAt: number; pinned?: boolean; favorite?: boolean; archived?: boolean };
-type AdvancedSettings = { temperature:number; maxTokens:number; topP:number; timeout:number; systemPrompt:string; memory:boolean; contextWindow:number; maxFileMb:number; slideStyle:string; slideCount:number; language:string };
-const DEFAULT_SETTINGS: AdvancedSettings = { temperature:0.7, maxTokens:3000, topP:1, timeout:60000, systemPrompt:'Você é o Veloce AI, um assistente útil e cuidadoso. Responda em português brasileiro, com clareza e honestidade.', memory:true, contextWindow:20, maxFileMb:20, slideStyle:'Moderno', slideCount:8, language:'pt-BR' };
+type AdvancedSettings = { temperature:number; maxTokens:number; topP:number; timeout:number; systemPrompt:string; memory:boolean; contextWindow:number; maxFileMb:number; readMode:'fast'|'detailed'; slideStyle:string; slideCount:number; language:string };
+const DEFAULT_SETTINGS: AdvancedSettings = { temperature:0.7, maxTokens:3000, topP:1, timeout:60000, systemPrompt:'Você é o Veloce AI, um assistente útil e cuidadoso. Responda em português brasileiro, com clareza e honestidade.', memory:true, contextWindow:20, maxFileMb:20, readMode:'detailed', slideStyle:'Moderno', slideCount:8, language:'pt-BR' };
 const DEFAULT_MODEL = 'openrouter/free';
 const API_ENDPOINT = 'https://veloce-ai-maxdiogo559-byte.vercel.app/api/chat';
 
@@ -81,6 +81,7 @@ export default function App() {
 
   const readFile = async (file?: File) => {
     if (!file) return;
+    if(file.size > advanced.maxFileMb*1024*1024){setNotice('O arquivo excede o limite de '+advanced.maxFileMb+' MB.');return;}
     try {
       if (file.type.startsWith('image/')) {
         const reader = new FileReader();
@@ -91,12 +92,13 @@ export default function App() {
       if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
         const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
         const pages: string[] = [];
-        for (let n = 1; n <= Math.min(pdf.numPages, 50); n++) {
+        const pageLimit = advanced.readMode==='fast' ? Math.min(pdf.numPages,5) : Math.min(pdf.numPages,50);
+        for (let n = 1; n <= pageLimit; n++) {
           const page = await pdf.getPage(n); const content = await page.getTextContent();
           pages.push(content.items.map(x => ('str' in x ? x.str : '')).join(' '));
         }
         setAttachment({ name: file.name, type: file.type, text: pages.join('\n\n').slice(0, 50000) || 'PDF sem texto extraível; pode ser um documento digitalizado.' });
-        if (pdf.numPages > 50) setNotice('PDF longo: as primeiras 50 páginas foram lidas.'); return;
+        if (pdf.numPages > pageLimit) setNotice('PDF: '+pageLimit+' de '+pdf.numPages+' páginas lidas no modo '+(advanced.readMode==='fast'?'rápido':'detalhado')+'.'); return;
       }
       if (file.type.startsWith('text/') || /\.(txt|md|csv|json|xml|html|js|ts|css|py)$/i.test(file.name)) {
         setAttachment({ name: file.name, type: file.type || 'text/plain', text: (await file.text()).slice(0, 50000) }); return;
@@ -196,7 +198,7 @@ export default function App() {
       <div className="brand"><div className="logo">V</div><div><b>Veloce AI</b><small>Seu espaço de ideias</small></div><button className="icon-btn close" onClick={() => setMenu(false)} aria-label="Fechar"><X/></button></div>
       <button className="new-chat" onClick={fresh}><SquarePen size={18}/> Nova conversa</button>
       <div className="nav-label">SEU ESPAÇO</div><button className="nav-item active"><MessageSquare/> Conversas</button>
-      <button className="nav-item" onClick={() => setIdeasOpen(true)}><Sparkles/> 105 ideias e recursos</button><button className="nav-item" onClick={() => setNotice('A pesquisa na web ainda precisa de um serviço de busca conectado.')}><Globe/> Explorar</button>
+      <button className="nav-item" onClick={() => setIdeasOpen(true)}><Sparkles/> Recursos e roadmap</button><button className="nav-item" onClick={() => setNotice('A pesquisa na web ainda precisa de um serviço de busca conectado.')}><Globe/> Explorar</button>
       <div className="history-search"><Search size={15}/><input ref={searchRef} value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar conversas"/></div>
       <div className="history-filters"><button onClick={()=>{setShowFavorites(!showFavorites);setShowArchived(false)}} className={showFavorites?'selected':''}>★ Favoritos</button><button onClick={()=>{setShowArchived(!showArchived);setShowFavorites(false)}} className={showArchived?'selected':''}>Arquivados</button></div>
       <div className="nav-label recent">{showArchived?'ARQUIVADOS':showFavorites?'FAVORITOS':'HISTÓRICO'}</div>
@@ -233,7 +235,7 @@ export default function App() {
         <label>Máximo de tokens<input type="number" min="128" max="12000" value={advancedDraft.maxTokens} onChange={e=>setAdvancedDraft({...advancedDraft,maxTokens:Math.max(128,Math.min(12000,Number(e.target.value)||128))})}/></label>
         <label>Timeout (segundos)<input type="number" min="10" max="180" value={advancedDraft.timeout/1000} onChange={e=>setAdvancedDraft({...advancedDraft,timeout:Math.max(10,Math.min(180,Number(e.target.value)||10))*1000})}/></label>
         <label>Janela de contexto<input type="number" min="1" max="60" value={advancedDraft.contextWindow} onChange={e=>setAdvancedDraft({...advancedDraft,contextWindow:Math.max(1,Math.min(60,Number(e.target.value)||1))})}/></label>
-        <label>Limite por arquivo (MB)<input type="number" min="1" max="50" value={advancedDraft.maxFileMb} onChange={e=>setAdvancedDraft({...advancedDraft,maxFileMb:Math.max(1,Math.min(50,Number(e.target.value)||1))})}/></label>
+        <label>Limite por arquivo (MB)<input type="number" min="1" max="50" value={advancedDraft.maxFileMb} onChange={e=>setAdvancedDraft({...advancedDraft,maxFileMb:Math.max(1,Math.min(50,Number(e.target.value)||1))})}/></label><label>Leitura de PDF<select value={advancedDraft.readMode} onChange={e=>setAdvancedDraft({...advancedDraft,readMode:e.target.value as "fast"|"detailed"})}><option value="fast">Rápida (5 páginas)</option><option value="detailed">Detalhada (até 50 páginas)</option></select></label>
         <label>Estilo dos slides<select value={advancedDraft.slideStyle} onChange={e=>setAdvancedDraft({...advancedDraft,slideStyle:e.target.value})}><option>Moderno</option><option>Minimalista</option><option>Corporativo</option><option>Acadêmico</option></select></label>
         <label>Quantidade padrão de slides<input type="number" min="3" max="30" value={advancedDraft.slideCount} onChange={e=>setAdvancedDraft({...advancedDraft,slideCount:Math.max(3,Math.min(30,Number(e.target.value)||3))})}/></label>
         <label>Idioma<select value={advancedDraft.language} onChange={e=>setAdvancedDraft({...advancedDraft,language:e.target.value})}><option value="pt-BR">Português</option><option value="en">English</option><option value="es">Español</option></select></label>
