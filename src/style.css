@@ -95,3 +95,75 @@ footer{width:min(896px,calc(100% - 40px));padding:12px 0 18px}
  footer{width:calc(100% - 24px)}
  .message.user .message-content{max-width:88%}
 }
+
+
+/* Veloce AI — interface ChatGPT-like, com identidade própria */
+:root { color-scheme: dark; }
+.app { background:#212121; color:#ececec; --panel:#171717; --surface:#2f2f2f; --border:#3a3a3a; --muted:#a0a0a0; }
+.app.light { background:#ffffff; color:#242424; --panel:#f9f9f9; --surface:#eeeeee; --border:#dedede; --muted:#686868; }
+.sidebar { width:260px; background:var(--panel); border:0; padding:12px; }
+.brand { padding:7px 8px 22px; gap:10px; }
+.logo { width:31px; height:31px; border-radius:10px; background:linear-gradient(145deg,#4f7cff,#8c65df); font-size:18px; }
+.brand b { font-size:14px; letter-spacing:-.2px; }
+.brand small { font-size:11px; }
+.new-chat { height:42px; border-radius:12px; background:transparent; border:1px solid #414141; font-size:13px; font-weight:550; }
+.new-chat:hover { background:#292929; }
+.nav-label { margin:22px 9px 8px; font-size:10px; letter-spacing:.8px; }
+.nav-item { border-radius:10px; padding:10px 11px; font-size:13px; }
+.nav-item.active { background:#2b2b2b; }
+.history-search { background:#222; border-color:#383838; border-radius:10px; }
+.history-filters button { border-radius:8px; }
+.history-row:hover,.history-row.selected { background:#292929; }
+.main { background:#212121; }
+header { height:58px; background:rgba(33,33,33,.96); border:0; padding:0 22px; }
+.model { font-size:14px; font-weight:600; }
+.model span { color:#a1a1a1; }
+.header-actions .icon-btn { border-radius:9px; }
+.conversation { padding:28px 24px 18px; }
+.welcome { width:min(760px,100%); padding-bottom:24px; }
+.welcome h1 { font-size:30px; font-weight:600; letter-spacing:-1px; }
+.welcome p { color:#a6a6a6; font-size:14px; }
+.spark { width:42px; height:42px; border-radius:14px; margin-bottom:18px; background:#303030; color:#d2d2d2; }
+.suggestions { gap:9px; }
+.suggestions button { min-height:72px; border-radius:14px; background:#262626; border-color:#3a3a3a; color:#d7d7d7; padding:13px 15px; }
+.suggestions button:hover { background:#303030; }
+.suggestions b { color:#ededed; font-size:12px; }
+.suggestions small { color:#a2a2a2; }
+.messages { width:min(820px,100%); gap:27px; }
+.message { font-size:15px; line-height:1.75; }
+.message.user .message-content { background:#303030; border:0; border-radius:20px; padding:11px 16px; max-width:min(78%,690px); }
+.app.light .message.user .message-content { background:#f0f0f0; }
+.message.assistant .message-content { padding-top:1px; }
+.message-tools { margin-top:12px; gap:5px; opacity:.72; }
+.message-tools button { padding:6px 8px; border-radius:8px; }
+.message-tools button:hover { background:#303030; color:#eee; }
+footer { width:min(820px,calc(100% - 36px)); padding:10px 0 18px; }
+.composer { background:#303030; border:1px solid #444; border-radius:27px; padding:12px 15px 10px; box-shadow:0 8px 28px #0002; }
+.composer:focus-within { border-color:#5a5a5a; }
+.composer textarea { font-size:15px; padding:7px 5px 12px; }
+.composer textarea::placeholder { color:#a0a0a0; }
+.composer-mode { color:#b2b2b2; }
+.composer-mode select { color:#dedede; background:transparent; border:0; }
+.composer-actions .tool { color:#c4c4c4; border-radius:50%; }
+.composer-actions .tool:hover { background:#454545; color:#fff; }
+.send { width:36px; height:36px; background:#f4f4f4; color:#202020; }
+.send:hover { background:#fff; }
+.disclaimer { color:#999; font-size:10px; }
+.app.light .main,.app.light header { background:#fff; }
+.app.light .composer { background:#f4f4f4; border-color:#dedede; }
+.app.light .composer-mode select { color:#555; }
+.app.light .suggestions button { background:#fafafa; border-color:#e3e3e3; color:#333; }
+.app.light .suggestions b { color:#252525; }
+.app.light .suggestions small { color:#777; }
+.app.light .message-tools button:hover { background:#eee; color:#222; }
+@media(max-width:700px) {
+  .sidebar { width:min(300px,88vw); padding:12px; }
+  header { height:54px; padding:0 12px; }
+  .conversation { padding:18px 13px 12px; }
+  .welcome h1 { font-size:25px; }
+  .messages { gap:23px; }
+  .message { font-size:14px; }
+  .message.user .message-content { max-width:88%; }
+  footer { width:calc(100% - 18px); padding-bottom:12px; }
+  .composer { border-radius:23px; }
+}
