@@ -40,13 +40,47 @@ export default function App() {
     setNotice(value ? 'Chave salva neste dispositivo.' : 'Chave removida.');
   };
 
-  const readFile = (file?: File) => {
+  const readFile = async (file?: File) => {
     if (!file) return;
-    const isText = file.type.startsWith('text/') || /\.(txt|md|csv|json|xml|html)$/i.test(file.name);
-    const reader = new FileReader();
-    reader.onload = () => setAttachment({ name: file.name, type: file.type, text: isText ? String(reader.result || '').slice(0, 24000) : undefined, preview: file.type.startsWith('image/') ? String(reader.result || '') : undefined });
-    if (isText || file.type.startsWith('image/')) reader.readAsDataURL(file);
-    else setAttachment({ name: file.name, type: file.type });
+    try {
+      const isText = file.type.startsWith('text/') || /\\.(txt|md|csv|json|xml|html)$/i.test(file.name);
+      if (isText) {
+        const text = await file.text();
+        setAttachment({ name: file.name, type: file.type || 'text/plain', text: text.slice(0, 24000) });
+        return;
+      }
+      if (file.type === 'application/pdf' || /\\.pdf$/i.test(file.name)) {
+        const data = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data }).promise;
+        const pageTexts: string[] = [];
+        for (let pageNumber = 1; pageNumber <= Math.min(pdf.numPages, 40); pageNumber++) {
+          const page = await pdf.getPage(pageNumber);
+          const content = await page.getTextContent();
+          pageTexts.push(content.items.map(item => ('str' in item ? item.str : '')).join(' '));
+        }
+        const extracted = pageTexts.join('\\n\\n').trim();
+        setAttachment({
+          name: file.name,
+          type: 'application/pdf',
+          text: extracted
+            ? extracted.slice(0, 24000)
+            : 'Não foi possível extrair texto deste PDF. Ele pode conter apenas páginas digitalizadas; OCR ainda não está disponível.'
+        });
+        if (pdf.numPages > 40) setNotice('PDF longo: foram lidas as primeiras 40 páginas.');
+        return;
+      }
+      if (file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onload = () => setAttachment({ name: file.name, type: file.type, preview: String(reader.result || '') });
+        reader.onerror = () => setNotice('Não foi possível abrir essa imagem.');
+        reader.readAsDataURL(file);
+        return;
+      }
+      setAttachment({ name: file.name, type: file.type || 'application/octet-stream' });
+      setNotice('Esse tipo de arquivo pode ser anexado, mas o conteúdo ainda não é extraído.');
+    } catch {
+      setNotice('Não foi possível ler o arquivo. Tente outro arquivo.');
+    }
   };
 
   const takePhoto = async () => {
