@@ -5,6 +5,7 @@ import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+import { ideaCategories } from './ideas';
 import { Menu, Plus, MessageSquare, Search, Paperclip, Mic, ArrowUp, Sparkles, Globe, Code2, FileText, Settings, PanelLeftClose, X, Volume2, LoaderCircle, Camera, Copy, Download, Trash2, Sun, Moon, Pencil, SquarePen, Image as ImageIcon, SlidersHorizontal } from 'lucide-react';
 
 type Attachment = { name: string; type: string; text?: string; dataUrl?: string };
@@ -31,6 +32,7 @@ export default function App() {
   const [advancedDraft, setAdvancedDraft] = useState<AdvancedSettings>(advanced);
   const [mode, setMode] = useState('chat');
   const [aborter, setAborter] = useState<AbortController | null>(null);
+  const [ideasOpen, setIdeasOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [listening, setListening] = useState(false);
@@ -172,7 +174,7 @@ export default function App() {
       <div className="brand"><div className="logo">V</div><div><b>Veloce AI</b><small>Seu espaço de ideias</small></div><button className="icon-btn close" onClick={() => setMenu(false)} aria-label="Fechar"><X/></button></div>
       <button className="new-chat" onClick={fresh}><SquarePen size={18}/> Nova conversa</button>
       <div className="nav-label">SEU ESPAÇO</div><button className="nav-item active"><MessageSquare/> Conversas</button>
-      <button className="nav-item" onClick={() => setNotice('A pesquisa na web ainda precisa de um serviço de busca conectado.')}><Globe/> Explorar</button>
+      <button className="nav-item" onClick={() => setIdeasOpen(true)}><Sparkles/> 105 ideias e recursos</button><button className="nav-item" onClick={() => setNotice('A pesquisa na web ainda precisa de um serviço de busca conectado.')}><Globe/> Explorar</button>
       <div className="history-search"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar conversas"/></div>
       <div className="nav-label recent">RECENTES</div>
       <div className="history-list">{filteredChats.map(chat => <div className={'history-row ' + (chat.id === activeId ? 'selected' : '')} key={chat.id}><button className="history" onClick={() => openChat(chat)}>{chat.title}</button><button className="delete-chat" onClick={() => removeChat(chat.id)} aria-label="Excluir conversa"><Trash2 size={14}/></button></div>)}</div>
@@ -216,6 +218,7 @@ export default function App() {
       <label className="field-label">System prompt editável</label><textarea className="key-input prompt-settings" value={advancedDraft.systemPrompt} onChange={e=>setAdvancedDraft({...advancedDraft,systemPrompt:e.target.value})}/>
       <label className="toggle-setting"><input type="checkbox" checked={advancedDraft.memory} onChange={e=>setAdvancedDraft({...advancedDraft,memory:e.target.checked})}/> Usar histórico como memória de conversa</label>
       <div className="modal-actions"><button className="secondary-btn" onClick={() => { setKeyDraft(''); setModelDraft(DEFAULT_MODEL); }}>Limpar</button><button className="primary-btn" onClick={saveSettings}>Salvar configurações</button></div></section></div>}
+    {ideasOpen && <div className="modal-backdrop" onClick={() => setIdeasOpen(false)}><section className="settings-modal ideas-modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>105 ideias para o Veloce AI</h2><p>Biblioteca organizada por categoria para planejar as próximas versões.</p></div><button className="icon-btn" onClick={() => setIdeasOpen(false)}><X/></button></div><div className="ideas-content">{ideaCategories.map((group,i)=><div className="idea-group" key={i}><h3>{group.title} <small>{group.items.length} ideias</small></h3><ol>{group.items.map((idea,j)=><li key={j}>{idea}</li>)}</ol></div>)}</div></section></div>}
     {notice && <button className="toast" onClick={() => setNotice('')}>{notice} <X size={14}/></button>}
   </div>;
 }
