@@ -33,3 +33,65 @@
 .rename-input{min-width:0;width:100%;padding:7px;border:1px solid #7895ff;border-radius:7px;background:var(--surface);color:inherit;font-size:11px}
 .history-list{max-height:48vh}
 .message-text{font-size:var(--chat-font-size,14px)}
+
+
+/* Veloce AI — refinamento premium da interface */
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+body{background:#131314;color:#e8e8e8}
+.app{background:#131314;color:#e8e8e8;--panel:#1e1f20;--surface:#262729;--border:#303134;--muted:#a1a1a6}
+.app.light{background:#faf9f6;color:#242424;--panel:#f1f0ed;--surface:#e9e8e5;--border:#deddd8;--muted:#686868}
+.sidebar{width:264px;background:#1e1f20;border-right:1px solid #2a2b2d;padding:18px 14px}
+.app.light .sidebar{background:#f1f0ed;border-color:#deddd8}
+.logo{width:34px;height:34px;border-radius:12px;background:#343638;box-shadow:none}
+.new-chat{height:44px;border:1px solid #3a3b3d;border-radius:14px;background:#292a2c;padding:0 15px;font-weight:550}
+.nav-item{border-radius:11px;padding:11px 12px}
+.nav-item.active{background:#2b2c2e}
+.history-row:hover,.history-row.selected{background:#2b2c2e}
+.history-search{border-radius:12px;background:#252628;border-color:#333436}
+.main{background:#131314}
+.app.light .main{background:#faf9f6}
+header{height:60px;border-bottom-color:#28292b;padding:0 24px}
+.model{font-size:14px;font-weight:600}
+.conversation{padding:38px 24px 24px}
+.messages{width:min(896px,100%);gap:30px}
+.message{gap:0;line-height:1.72;font-size:14px}
+.message-avatar{display:none}
+.message-content{padding-top:0}
+.message.assistant .message-content{width:100%}
+.message.user{justify-content:flex-end}
+.message.user .message-content{flex:0 1 auto;max-width:min(78%,680px);background:#242527;border:1px solid #303134;border-radius:22px;padding:12px 16px}
+.app.light .message.user .message-content{background:#efeee9;border-color:#e3e1dc}
+.message-text{line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.message-tools{opacity:.58;transition:opacity .15s}
+.message-content:hover .message-tools{opacity:1}
+footer{width:min(896px,calc(100% - 40px));padding:12px 0 18px}
+.composer{border:1px solid #3a3b3d;background:#1e1f20;border-radius:28px;padding:12px 16px 10px;box-shadow:0 10px 36px #0003}
+.app.light .composer{background:#fff;border-color:#deddd8;box-shadow:0 8px 28px #0000000c}
+.composer textarea{font-size:15px;line-height:1.55;padding:6px 5px 12px}
+.composer-mode{padding:0 5px 8px}
+.composer-mode select{background:transparent;border-color:transparent}
+.send{width:36px;height:36px;background:#f1f1f1;color:#171717}
+.app.light .send{background:#252525;color:#fff}
+.tool{border-radius:50%;padding:9px}
+.suggestions button{background:#1e1f20;border-color:#303134;border-radius:16px;color:#d6d6d6}
+.suggestions button:hover{background:#28292b}
+.suggestions b{color:#ededed;font-weight:600}
+.app.light .suggestions button{background:#fff;border-color:#e2e0db}
+.app.light .suggestions b{color:#292929}
+.spark{background:#252628;color:#ededed}
+.app.light .spark{background:#eae8e2;color:#333}
+.welcome h1{font-size:29px;font-weight:620;letter-spacing:-.9px}
+.welcome p{font-size:13px}
+.icon-btn:hover,.tool:hover,.nav-item:hover{background:#2a2b2d}
+.app.light .icon-btn:hover,.app.light .tool:hover,.app.light .nav-item:hover{background:#e5e3de}
+.settings-modal{border-radius:22px;background:#1e1f20;border-color:#343537}
+.app.light .settings-modal{background:#fff;border-color:#e1dfda}
+.key-input,.advanced-grid input:not([type=range]),.advanced-grid select{border-radius:11px}
+.primary-btn{background:#ededed;color:#191919;border-radius:12px}
+.toast{border-radius:14px;background:#252628}
+@media(max-width:700px){
+ .sidebar{background:#1e1f20}
+ .conversation{padding:24px 16px}
+ footer{width:calc(100% - 24px)}
+ .message.user .message-content{max-width:88%}
+}
