@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera as CapacitorCamera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { SpeechRecognition } from '@capacitor-community/speech-recognition';
+import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -54,25 +56,35 @@ export default function App() {
     } catch (e) { setNotice('A câmera foi cancelada ou a permissão não foi concedida.'); }
   };
 
-  const startVoice = () => {
-    const w = window as any;
-    const Speech = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!Speech) { setNotice('O reconhecimento de voz não está disponível neste aparelho.'); return; }
-    const recognition = new Speech();
-    recognition.lang = 'pt-BR'; recognition.interimResults = false; recognition.maxAlternatives = 1;
-    recognition.onresult = (event: any) => { setPrompt(p => (p ? p + ' ' : '') + event.results[0][0].transcript); setListening(false); };
-    recognition.onerror = () => { setListening(false); setNotice('Não foi possível reconhecer a voz. Confira a permissão do microfone.'); };
-    recognition.onend = () => setListening(false);
-    try { recognition.start(); setListening(true); } catch { setListening(false); }
+  const startVoice = async () => {
+    try {
+      const availability = await SpeechRecognition.available();
+      if (!availability.available) { setNotice('Reconhecimento de voz indisponível neste aparelho.'); return; }
+      const permission = await SpeechRecognition.requestPermissions();
+      if (permission.speechRecognition !== 'granted') { setNotice('Permissão do microfone não concedida.'); return; }
+      setListening(true);
+      const result = await SpeechRecognition.start({ language: 'pt-BR', maxResults: 1, popup: true, partialResults: false });
+      const transcript = result.matches?.[0];
+      if (transcript) setPrompt(p => (p ? p + ' ' : '') + transcript);
+    } catch { setNotice('Não foi possível iniciar a voz. Confira a permissão do microfone e o serviço de reconhecimento do Android.'); }
+    finally { setListening(false); }
   };
 
   const speak = async (text: string) => {
-    if (!('speechSynthesis' in window)) { setNotice('Leitura em voz alta indisponível.'); return; }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'pt-BR'; utterance.rate = 1.04;
-    utterance.onstart = () => setSpeaking(true); utterance.onend = () => setSpeaking(false);
-    window.speechSynthesis.speak(utterance);
+    setSpeaking(true);
+    try {
+      await TextToSpeech.speak({ text, lang: 'pt-BR', rate: 1.04, pitch: 1.0, volume: 1.0 });
+    } catch {
+      if (!('speechSynthesis' in window)) { setNotice('Leitura em voz alta indisponível.'); setSpeaking(false); return; }
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'pt-BR'; utterance.rate = 1.04;
+      utterance.onend = () => setSpeaking(false);
+      utterance.onerror = () => setSpeaking(false);
+      window.speechSynthesis.speak(utterance);
+      return;
+    }
+    setSpeaking(false);
   };
 
   const send = async () => {
