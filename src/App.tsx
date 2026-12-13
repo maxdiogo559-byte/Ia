@@ -45,9 +45,11 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { localStorage.setItem('veloce-chats', JSON.stringify(chats.slice(0, 60))); }, [chats]);
+  useEffect(() => { const handler=(e:KeyboardEvent)=>{ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setMenu(true);window.setTimeout(()=>searchRef.current?.focus(),50);} if((e.ctrlKey||e.metaKey)&&e.key==='/'){e.preventDefault();setNotice('Atalhos: Ctrl/Cmd+K busca conversas · Enter envia · Shift+Enter quebra linha · Esc fecha janelas.');} if(e.key==='Escape'){setSettingsOpen(false);setIdeasOpen(false);setMenu(false);} };window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);},[]);
   useEffect(() => { localStorage.setItem('veloce-theme', theme); }, [theme]);
   useEffect(() => { localStorage.setItem('veloce-font-size', String(fontSize)); }, [fontSize]);
   useEffect(() => { if (theme !== 'system') return; const media = window.matchMedia('(prefers-color-scheme: light)'); const update = () => document.documentElement.dataset.systemTheme = media.matches ? 'light' : 'dark'; update(); media.addEventListener('change', update); return () => media.removeEventListener('change', update); }, [theme]);
@@ -63,9 +65,10 @@ export default function App() {
   const saveCurrent = (next: Message[]) => {
     if (!next.length) return;
     const id = activeId || crypto.randomUUID();
-    const title = (next.find(m => m.role === 'user')?.text || 'Nova conversa').slice(0, 54);
+    const previous = chats.find(c=>c.id===id);
+    const title = previous?.title || (next.find(m => m.role === 'user')?.text || 'Nova conversa').slice(0, 54);
     setActiveId(id);
-    setChats(prev => [{ id, title, messages: next, updatedAt: Date.now() }, ...prev.filter(c => c.id !== id)].slice(0, 60));
+    setChats(prev => [{ ...previous, id, title, messages: next, updatedAt: Date.now() }, ...prev.filter(c => c.id !== id)].slice(0, 60));
   };
   const removeChat = (id: string) => { setChats(prev => prev.filter(c => c.id !== id)); if (activeId === id) fresh(); };
   const saveSettings = () => {
@@ -131,7 +134,8 @@ export default function App() {
     if ((!question && !attachment) || busy) return;
     // A chave do servidor é preferida; a chave local é opcional.
     const attachedText = attachment?.text ? '\n\nConteúdo do arquivo ' + attachment.name + ':\n' + attachment.text : '';
-    const userText = (question || 'Analise o anexo, por favor.') + attachedText;
+    const modeInstruction = mode==='slides' ? `\n\nCrie um roteiro de apresentação com ${advanced.slideCount} slides, estilo ${advanced.slideStyle}. Para cada slide inclua título, tópicos e notas do apresentador. Não afirme que gerou arquivo PPTX.` : mode==='file' ? '\n\nAnalise o conteúdo anexado com profundidade: faça resumo, pontos principais e recomendações.' : '';
+    const userText = (question || 'Analise o anexo, por favor.') + attachedText + modeInstruction;
     const userMessage: Message = { role: 'user', text: question || 'Anexo: ' + (attachment?.name || ''), image: attachment?.dataUrl };
     const next = [...currentMessages, userMessage];
     setMessages([...next, { role: 'assistant', text: '' }]); setPrompt(''); setAttachment(null); setBusy(true);
@@ -141,16 +145,18 @@ export default function App() {
       const content: any[] = [{ type: 'text', text: userText }];
       if (userMessage.image) content.push({ type: 'image_url', image_url: { url: userMessage.image } });
       const apiMessages = [
-        { role: 'system', content: advanced.systemPrompt },
+        { role: 'system', content: advanced.systemPrompt + `\nIdioma: ${advanced.language}.` },
         ...next.slice(advanced.memory ? -advanced.contextWindow : -1).map((m, i, arr) => ({ role: m.role, content: m.role === 'user' && i === arr.length - 1 ? (userMessage.image ? content : userText) : m.text }))
       ];
-      const response = await fetch(API_ENDPOINT, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'X-OpenRouter-Key': apiKey } : {}) },
-        body: JSON.stringify({ model, messages: apiMessages, stream: true, temperature: advanced.temperature, top_p: advanced.topP, max_tokens: advanced.maxTokens }), signal: controller.signal
-      });
+      let response: Response | undefined; let lastNetworkError: unknown;
+      for(let attempt=0;attempt<3;attempt++){
+        try { response = await fetch(API_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'X-OpenRouter-Key': apiKey } : {}) }, body: JSON.stringify({ model, messages: apiMessages, stream: true, temperature: advanced.temperature, top_p: advanced.topP, max_tokens: advanced.maxTokens }), signal: controller.signal }); if(![429,502,503,504].includes(response.status)||attempt===2) break; await new Promise(resolve=>window.setTimeout(resolve,500*Math.pow(2,attempt))); }
+        catch(error){ lastNetworkError=error; if(controller.signal.aborted||attempt===2) throw error; await new Promise(resolve=>window.setTimeout(resolve,500*Math.pow(2,attempt))); }
+      }
+      if(!response) throw lastNetworkError instanceof Error?lastNetworkError:new Error('Não foi possível conectar ao servidor.');
       if (!response.ok) {
         const detail = await response.text();
-        throw new Error(response.status === 401 ? 'Chave OpenRouter inválida. Confira as configurações.' : response.status === 429 ? 'Limite do provedor atingido. Aguarde e tente novamente.' : detail.slice(0, 240) || 'Falha ao conectar ao modelo.');
+        throw new Error(response.status === 401 ? 'Chave OpenRouter inválida. Confira as configurações.' : response.status === 429 ? 'Limite do provedor atingido. Aguarde e tente novamente.' : response.status===503 ? 'Servidor sem chave OpenRouter configurada. Adicione a chave nas configurações.' : response.status===413 ? 'Arquivo ou mensagem excede o limite permitido.' : detail.slice(0, 240) || 'Falha ao conectar ao modelo.');
       }
       if (!response.body) throw new Error('O serviço não retornou resposta em streaming.');
       const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = ''; let answer = '';
@@ -189,15 +195,15 @@ export default function App() {
       <button className="new-chat" onClick={fresh}><SquarePen size={18}/> Nova conversa</button>
       <div className="nav-label">SEU ESPAÇO</div><button className="nav-item active"><MessageSquare/> Conversas</button>
       <button className="nav-item" onClick={() => setIdeasOpen(true)}><Sparkles/> 105 ideias e recursos</button><button className="nav-item" onClick={() => setNotice('A pesquisa na web ainda precisa de um serviço de busca conectado.')}><Globe/> Explorar</button>
-      <div className="history-search"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar conversas"/></div>
+      <div className="history-search"><Search size={15}/><input ref={searchRef} value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar conversas"/></div>
       <div className="history-filters"><button onClick={()=>{setShowFavorites(!showFavorites);setShowArchived(false)}} className={showFavorites?'selected':''}>★ Favoritos</button><button onClick={()=>{setShowArchived(!showArchived);setShowFavorites(false)}} className={showArchived?'selected':''}>Arquivados</button></div>
       <div className="nav-label recent">{showArchived?'ARQUIVADOS':showFavorites?'FAVORITOS':'HISTÓRICO'}</div>
       <div className="history-list">{groupedChats.map(([group,items])=><section className="history-group" key={group}><div className="history-group-title">{group}</div>{items.map(chat => <div className={'history-row ' + (chat.id === activeId ? 'selected' : '')} key={chat.id}>{editingChat===chat.id?<input className="rename-input" value={editingTitle} autoFocus onChange={e=>setEditingTitle(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')saveRename();if(e.key==='Escape')setEditingChat(null)}} onBlur={saveRename}/>:<button className="history" onClick={() => openChat(chat)}>{chat.title}</button>}<div className="history-actions"><button title={chat.favorite?'Remover favorito':'Favoritar'} onClick={()=>updateChat(chat.id,{favorite:!chat.favorite})}>{chat.favorite?'★':'☆'}</button><button title={chat.pinned?'Desafixar':'Fixar'} onClick={()=>updateChat(chat.id,{pinned:!chat.pinned})}>⌖</button><button title="Renomear" onClick={()=>{setEditingChat(chat.id);setEditingTitle(chat.title)}}>✎</button><button title={chat.archived?'Desarquivar':'Arquivar'} onClick={()=>updateChat(chat.id,{archived:!chat.archived})}>▣</button><button title="Excluir" onClick={()=>removeChat(chat.id)}><Trash2 size={13}/></button></div></div>)}</section>)}</div>
       <div className="side-bottom"><button className="nav-item" onClick={() => { setKeyDraft(apiKey); setModelDraft(model); setAdvancedDraft(advanced); setSettingsOpen(true); }}><Settings/> Configurações</button><div className="profile"><div className="avatar">V</div><div><b>Veloce AI</b><small>{apiKey ? 'OpenRouter configurado' : 'Configure seu modelo'}</small></div></div></div>
     </aside>
     <main className="main">
-      <header><button className="icon-btn mobile" onClick={() => setMenu(!menu)} aria-label="Abrir menu"><Menu/></button><div className="model">Veloce AI <span>• {model}</span></div><div className="header-actions"><button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : theme==='light'?'system':'dark')} title="Alternar tema: escuro, claro, sistema">{theme === 'dark' ? <Moon/> : <Sun/>}</button>{messages.length > 0 && <><button className="icon-btn" onClick={()=>exportChatAs('md')} title="Exportar Markdown"><Download/></button><button className="icon-btn" onClick={()=>exportChatAs('json')} title="Exportar JSON">JSON</button></>}<button className="icon-btn desktop" onClick={() => setMenu(!menu)} aria-label="Menu"><PanelLeftClose/></button></div></header>
-      <section className="conversation">
+      <header><button className="icon-btn mobile" onClick={() => setMenu(!menu)} aria-label="Abrir menu"><Menu/></button><div className="model">Veloce AI <span>• {model}</span></div><div className="header-actions"><button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : theme==='light'?'system':'dark')} title="Alternar tema: escuro, claro, sistema">{theme === 'dark' ? <Moon/> : <Sun/>}</button>{messages.length > 0 && <><button className="icon-btn" onClick={()=>exportChatAs('txt')} title="Exportar TXT"><Download/></button><button className="icon-btn" onClick={()=>exportChatAs('md')} title="Exportar Markdown"><FileText/></button><button className="icon-btn" onClick={()=>exportChatAs('json')} title="Exportar JSON">JSON</button></>}<button className="icon-btn desktop" onClick={() => setMenu(!menu)} aria-label="Menu"><PanelLeftClose/></button></div></header>
+      <section className="conversation" onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'}} onDrop={e=>{e.preventDefault();const files=Array.from(e.dataTransfer.files);if(files[0])readFile(files[0]);}}>
         {messages.length === 0 ? <div className="welcome"><div className="spark"><Sparkles size={25}/></div><h1>Olá! O que vamos criar?</h1><p>Uma inteligência artificial para suas ideias, estudos e projetos.</p><div className="suggestions">
           <button onClick={() => setPrompt('Me ajude a organizar minhas ideias')}><Sparkles/><span><b>Organize suas ideias</b><small>Transforme pensamentos em planos</small></span></button>
           <button onClick={() => setPrompt('Explique um assunto de forma simples')}><Globe/><span><b>Aprenda algo novo</b><small>Explicações claras e objetivas</small></span></button>
