@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 import { Menu, Plus, MessageSquare, Search, Image as ImageIcon, Paperclip, Mic, ArrowUp, Sparkles, Globe, Code2, FileText, Settings, UserCircle, PanelLeftClose, X, Volume2, VolumeX, SlidersHorizontal, Send, LoaderCircle, KeyRound, Trash2 } from 'lucide-react';
 
 type Message = { role: 'user' | 'assistant'; text: string; image?: string };
@@ -141,7 +144,7 @@ export default function App() {
         <div className="composer"><textarea value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Mensagem para o Veloce AI…" rows={1}/>
           <div className="composer-actions"><div><button className="tool" title="Anexar arquivo" onClick={() => fileRef.current?.click()}><Paperclip/></button><button className="tool" title="Tirar foto" onClick={takePhoto}><Camera size={18}/></button><button className={listening ? 'tool listening' : 'tool'} title="Falar" onClick={startVoice}><Mic/></button></div><button className="send" onClick={send} disabled={busy || (!prompt.trim() && !attachment)} aria-label="Enviar"><ArrowUp/></button></div>
         </div>
-        <input ref={fileRef} type="file" hidden accept="image/*,.txt,.md,.csv,.json,.pdf,.doc,.docx" onChange={e => readFile(e.target.files?.[0])}/>
+        <input ref={fileRef} type="file" hidden accept="image/*,.txt,.md,.csv,.json,.xml,.html,.pdf" onChange={e => readFile(e.target.files?.[0])}/>
         <small className="disclaimer">O Veloce AI pode cometer erros. Confira informações importantes.</small>
       </footer>
     </main>{menu && <button className="scrim" onClick={() => setMenu(false)} aria-label="Fechar menu"/>}
