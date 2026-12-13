@@ -160,7 +160,28 @@ export default function App() {
     catch { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(text); u.lang = 'pt-BR'; u.onend = () => setSpeaking(false); window.speechSynthesis.speak(u); return; } setNotice('Leitura em voz alta indisponível.'); }
     setSpeaking(false);
   };
+  const generateImage = async () => {
+    const imagePrompt=prompt.trim();
+    if(!imagePrompt||busy)return;
+    setBusy(true);setPrompt('');
+    const userMessage:Message={role:'user',text:'🎨 Gerar imagem: '+imagePrompt};
+    const next=[...messages,userMessage];
+    setMessages([...next,{role:'assistant',text:'Gerando imagem com Nano Banana…'}]);
+    try{
+      const response=await fetch('/api/generate-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:imagePrompt})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||'Falha na geração de imagem.');
+      const image='data:'+(data.mimeType||'image/png')+';base64,'+data.image;
+      const completed=[...next,{role:'assistant' as const,text:data.text||'Imagem gerada com Nano Banana.',image}];
+      setMessages(completed);saveCurrent(completed);
+    }catch(error){
+      const failed=[...next,{role:'assistant' as const,text:'⚠️ '+(error instanceof Error?error.message:'Erro ao gerar imagem.')}];
+      setMessages(failed);saveCurrent(failed);
+    }finally{setBusy(false);}
+  };
+
   const send = async (overrideQuestion?: string, baseMessages?: Message[]) => {
+    if(mode==='image' && overrideQuestion===undefined){await generateImage();return;}
     const question = (overrideQuestion ?? prompt).trim();
     const currentMessages = baseMessages ?? messages;
     if ((!question && !attachment) || busy) return;
@@ -260,7 +281,7 @@ export default function App() {
       </section>
       <footer>
         {attachment && <div className="attachment-chip">{attachment.dataUrl && <img src={attachment.dataUrl} alt="Prévia"/>}<span>{attachment.name}</span><button onClick={() => setAttachment(null)} aria-label="Remover anexo"><X size={15}/></button></div>}
-        <div className="composer"><div className="composer-mode"><select value={mode} onChange={e => setMode(e.target.value)}><option value="chat">Chat normal</option><option value="explain">Explicar simples</option><option value="summarize">Resumir</option><option value="review">Revisar texto</option><option value="code">Programar</option><option value="plan">Planejar</option><option value="brainstorm">Brainstorming</option><option value="translate">Traduzir</option><option value="file">Análise de arquivo</option><option value="slides">Criar roteiro de slides</option></select><span>{prompt.length} caracteres</span></div><textarea style={{fontSize:fontSize+'px'}} value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Pergunte ao Veloce AI…" rows={1}/>
+        <div className="composer"><div className="composer-mode"><select value={mode} onChange={e => setMode(e.target.value)}><option value="chat">Chat normal</option><option value="explain">Explicar simples</option><option value="summarize">Resumir</option><option value="review">Revisar texto</option><option value="code">Programar</option><option value="plan">Planejar</option><option value="brainstorm">Brainstorming</option><option value="translate">Traduzir</option><option value="file">Análise de arquivo</option><option value="slides">Criar roteiro de slides</option><option value="image">Gerar imagem · Nano Banana</option></select><span>{prompt.length} caracteres</span></div><textarea style={{fontSize:fontSize+'px'}} value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Pergunte ao Veloce AI…" rows={1}/>
           <div className="composer-actions"><div><button className="tool" title="Anexar arquivo" onClick={() => fileRef.current?.click()}><Paperclip/></button><button className="tool" title="Tirar foto" onClick={takePhoto}><Camera size={18}/></button><button className={listening ? 'tool listening' : 'tool'} title="Ditado por voz" onClick={startVoice}><Mic/></button></div>{busy ? <button className="send" onClick={stopGeneration} aria-label="Parar geração"><X/></button> : <button className="send" onClick={() => send()} disabled={!prompt.trim() && !attachment} aria-label="Enviar"><ArrowUp/></button>}</div>
         </div>
         <input ref={fileRef} type="file" hidden accept="image/*,.txt,.md,.csv,.json,.xml,.html,.pdf,.docx,.xlsx,.xls,.js,.ts,.css,.py" onChange={e => { readFile(e.target.files?.[0]); e.currentTarget.value=''; }}/>
