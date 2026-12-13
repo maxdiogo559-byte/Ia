@@ -1,200 +1,201 @@
-import { useEffect, useRef, useState } from 'react';
-import { Camera as CapacitorCamera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Camera as NativeCamera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
-import { Menu, Plus, MessageSquare, Search, Paperclip, Mic, ArrowUp, Sparkles, Globe, Code2, FileText, Settings, PanelLeftClose, X, Volume2, LoaderCircle, KeyRound, Camera as CameraIcon } from 'lucide-react';
+import { Menu, Plus, MessageSquare, Search, Paperclip, Mic, ArrowUp, Sparkles, Globe, Code2, FileText, Settings, PanelLeftClose, X, Volume2, LoaderCircle, Camera, Copy, Download, Trash2, Sun, Moon, Pencil, SquarePen, Image as ImageIcon, SlidersHorizontal } from 'lucide-react';
 
+type Attachment = { name: string; type: string; text?: string; dataUrl?: string };
 type Message = { role: 'user' | 'assistant'; text: string; image?: string };
-type Attachment = { name: string; type: string; text?: string; preview?: string };
-const MODEL = 'openai/gpt-oss-20b';
-const API_URL = 'https://api.groq.com/openai/v1/chat/completions';
+type Chat = { id: string; title: string; messages: Message[]; updatedAt: number };
+const DEFAULT_MODEL = 'openrouter/free';
+const API_ENDPOINT = 'https://veloce-ai-maxdiogo559-byte.vercel.app/api/chat';
 
 export default function App() {
+  const [chats, setChats] = useState<Chat[]>(() => { try { return JSON.parse(localStorage.getItem('veloce-chats') || '[]'); } catch { return []; } });
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [prompt, setPrompt] = useState('');
   const [menu, setMenu] = useState(false);
-  const [history, setHistory] = useState<string[]>(() => JSON.parse(localStorage.getItem('veloce-history') || '[]'));
-  const [apiKey, setApiKey] = useState(() => localStorage.getItem('veloce-groq-key') || '');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem('veloce-openrouter-key') || '');
   const [keyDraft, setKeyDraft] = useState(apiKey);
+  const [model, setModel] = useState(() => localStorage.getItem('veloce-model') || DEFAULT_MODEL);
+  const [modelDraft, setModelDraft] = useState(model);
+  const [theme, setTheme] = useState(() => localStorage.getItem('veloce-theme') || 'dark');
   const [busy, setBusy] = useState(false);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { localStorage.setItem('veloce-history', JSON.stringify(history.slice(0, 30))); }, [history]);
+  useEffect(() => { localStorage.setItem('veloce-chats', JSON.stringify(chats.slice(0, 60))); }, [chats]);
+  useEffect(() => { localStorage.setItem('veloce-theme', theme); }, [theme]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, busy]);
+  const filteredChats = useMemo(() => chats.filter(c => c.title.toLowerCase().includes(search.toLowerCase())), [chats, search]);
 
-  const fresh = () => { setMessages([]); setAttachment(null); setPrompt(''); };
-  const saveKey = () => {
-    const value = keyDraft.trim();
-    if (value) localStorage.setItem('veloce-groq-key', value);
-    else localStorage.removeItem('veloce-groq-key');
-    setApiKey(value); setSettingsOpen(false);
-    setNotice(value ? 'Chave salva neste dispositivo.' : 'Chave removida.');
+  const fresh = () => { setActiveId(null); setMessages([]); setAttachment(null); setPrompt(''); setMenu(false); };
+  const openChat = (chat: Chat) => { setActiveId(chat.id); setMessages(chat.messages); setAttachment(null); setMenu(false); };
+  const saveCurrent = (next: Message[]) => {
+    if (!next.length) return;
+    const id = activeId || crypto.randomUUID();
+    const title = (next.find(m => m.role === 'user')?.text || 'Nova conversa').slice(0, 54);
+    setActiveId(id);
+    setChats(prev => [{ id, title, messages: next, updatedAt: Date.now() }, ...prev.filter(c => c.id !== id)].slice(0, 60));
+  };
+  const removeChat = (id: string) => { setChats(prev => prev.filter(c => c.id !== id)); if (activeId === id) fresh(); };
+  const saveSettings = () => {
+    const k = keyDraft.trim(); const m = modelDraft.trim() || DEFAULT_MODEL;
+    if (k) localStorage.setItem('veloce-openrouter-key', k); else localStorage.removeItem('veloce-openrouter-key');
+    localStorage.setItem('veloce-model', m); setApiKey(k); setModel(m); setSettingsOpen(false);
+    setNotice('Configurações salvas neste aparelho.');
   };
 
   const readFile = async (file?: File) => {
     if (!file) return;
     try {
-      const isText = file.type.startsWith('text/') || /\.(txt|md|csv|json|xml|html)$/i.test(file.name);
-      if (isText) {
-        const text = await file.text();
-        setAttachment({ name: file.name, type: file.type || 'text/plain', text: text.slice(0, 24000) });
-        return;
-      }
-      if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
-        const data = await file.arrayBuffer();
-        const pdf = await pdfjsLib.getDocument({ data }).promise;
-        const pageTexts: string[] = [];
-        for (let pageNumber = 1; pageNumber <= Math.min(pdf.numPages, 40); pageNumber++) {
-          const page = await pdf.getPage(pageNumber);
-          const content = await page.getTextContent();
-          pageTexts.push(content.items.map(item => ('str' in item ? item.str : '')).join(' '));
-        }
-        const extracted = pageTexts.join('\n\n').trim();
-        setAttachment({
-          name: file.name,
-          type: 'application/pdf',
-          text: extracted
-            ? extracted.slice(0, 24000)
-            : 'Não foi possível extrair texto deste PDF. Ele pode conter apenas páginas digitalizadas; OCR ainda não está disponível.'
-        });
-        if (pdf.numPages > 40) setNotice('PDF longo: foram lidas as primeiras 40 páginas.');
-        return;
-      }
       if (file.type.startsWith('image/')) {
         const reader = new FileReader();
-        reader.onload = () => setAttachment({ name: file.name, type: file.type, preview: String(reader.result || '') });
-        reader.onerror = () => setNotice('Não foi possível abrir essa imagem.');
-        reader.readAsDataURL(file);
-        return;
+        reader.onload = () => setAttachment({ name: file.name, type: file.type, dataUrl: String(reader.result || '') });
+        reader.onerror = () => setNotice('Não foi possível abrir a imagem.');
+        reader.readAsDataURL(file); return;
       }
-      setAttachment({ name: file.name, type: file.type || 'application/octet-stream' });
-      setNotice('Esse tipo de arquivo pode ser anexado, mas o conteúdo ainda não é extraído.');
-    } catch {
-      setNotice('Não foi possível ler o arquivo. Tente outro arquivo.');
-    }
+      if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+        const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+        const pages: string[] = [];
+        for (let n = 1; n <= Math.min(pdf.numPages, 50); n++) {
+          const page = await pdf.getPage(n); const content = await page.getTextContent();
+          pages.push(content.items.map(x => ('str' in x ? x.str : '')).join(' '));
+        }
+        setAttachment({ name: file.name, type: file.type, text: pages.join('\n\n').slice(0, 50000) || 'PDF sem texto extraível; pode ser um documento digitalizado.' });
+        if (pdf.numPages > 50) setNotice('PDF longo: as primeiras 50 páginas foram lidas.'); return;
+      }
+      if (file.type.startsWith('text/') || /\.(txt|md|csv|json|xml|html|js|ts|css|py)$/i.test(file.name)) {
+        setAttachment({ name: file.name, type: file.type || 'text/plain', text: (await file.text()).slice(0, 50000) }); return;
+      }
+      setNotice('Formato ainda não suportado para leitura. Use PDF, imagem ou arquivo de texto.');
+    } catch { setNotice('Falha ao ler o arquivo. Tente outro.'); }
   };
 
   const takePhoto = async () => {
     try {
-      const photo = await CapacitorCamera.getPhoto({ quality: 82, allowEditing: false, resultType: CameraResultType.DataUrl, source: CameraSource.Camera });
-      if (photo.dataUrl) setAttachment({ name: 'Foto da câmera', type: 'image/jpeg', preview: photo.dataUrl });
-    } catch (e) { setNotice('A câmera foi cancelada ou a permissão não foi concedida.'); }
+      const photo = await NativeCamera.getPhoto({ quality: 85, allowEditing: false, resultType: CameraResultType.DataUrl, source: CameraSource.Camera });
+      if (photo.dataUrl) setAttachment({ name: 'Foto da câmera', type: 'image/jpeg', dataUrl: photo.dataUrl });
+    } catch { setNotice('Câmera cancelada ou permissão não concedida.'); }
   };
-
   const startVoice = async () => {
     try {
-      const availability = await SpeechRecognition.available();
-      if (!availability.available) { setNotice('Reconhecimento de voz indisponível neste aparelho.'); return; }
+      const available = await SpeechRecognition.available();
+      if (!available.available) { setNotice('Reconhecimento de voz indisponível neste aparelho.'); return; }
       const permission = await SpeechRecognition.requestPermissions();
-      if (permission.speechRecognition !== 'granted') { setNotice('Permissão do microfone não concedida.'); return; }
+      if (permission.speechRecognition !== 'granted') { setNotice('Permissão de microfone não concedida.'); return; }
       setListening(true);
       const result = await SpeechRecognition.start({ language: 'pt-BR', maxResults: 1, popup: true, partialResults: false });
-      const transcript = result.matches?.[0];
-      if (transcript) setPrompt(p => (p ? p + ' ' : '') + transcript);
-    } catch { setNotice('Não foi possível iniciar a voz. Confira a permissão do microfone e o serviço de reconhecimento do Android.'); }
+      if (result.matches?.[0]) setPrompt(p => (p ? p + ' ' : '') + result.matches[0]);
+    } catch { setNotice('Não foi possível iniciar o microfone. Verifique as permissões do Android.'); }
     finally { setListening(false); }
   };
-
   const speak = async (text: string) => {
     setSpeaking(true);
-    try {
-      await TextToSpeech.speak({ text, lang: 'pt-BR', rate: 1.04, pitch: 1.0, volume: 1.0 });
-    } catch {
-      if (!('speechSynthesis' in window)) { setNotice('Leitura em voz alta indisponível.'); setSpeaking(false); return; }
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'pt-BR'; utterance.rate = 1.04;
-      utterance.onend = () => setSpeaking(false);
-      utterance.onerror = () => setSpeaking(false);
-      window.speechSynthesis.speak(utterance);
-      return;
-    }
+    try { await TextToSpeech.speak({ text, lang: 'pt-BR', rate: 1, pitch: 1, volume: 1 }); }
+    catch { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(text); u.lang = 'pt-BR'; u.onend = () => setSpeaking(false); window.speechSynthesis.speak(u); return; } setNotice('Leitura em voz alta indisponível.'); }
     setSpeaking(false);
   };
-
   const send = async () => {
     const question = prompt.trim();
     if ((!question && !attachment) || busy) return;
-    if (!apiKey) { setKeyDraft(''); setSettingsOpen(true); setNotice('Adicione sua chave gratuita do Groq para ativar as respostas.'); return; }
-    const attachmentInfo = attachment ? (attachment.text ? '\n\nConteúdo do arquivo ' + attachment.name + ':\n' + attachment.text : '\n\nArquivo anexado: ' + attachment.name + ' (' + attachment.type + ').') : '';
-    const userText = (question || 'Analise o anexo, por favor.') + attachmentInfo;
-    const userMessage: Message = { role: 'user', text: question || (attachment ? 'Anexo: ' + attachment.name : ''), image: attachment?.preview };
+    if (!apiKey && !window.location.hostname.includes('localhost')) {
+      setKeyDraft(''); setModelDraft(model); setSettingsOpen(true);
+      setNotice('Adicione sua chave OpenRouter nas configurações para ativar a IA.'); return;
+    }
+    const attachedText = attachment?.text ? '\n\nConteúdo do arquivo ' + attachment.name + ':\n' + attachment.text : '';
+    const userText = (question || 'Analise o anexo, por favor.') + attachedText;
+    const userMessage: Message = { role: 'user', text: question || 'Anexo: ' + (attachment?.name || ''), image: attachment?.dataUrl };
     const next = [...messages, userMessage];
-    setMessages([...next, { role: 'assistant', text: '' }]);
-    setPrompt(''); setAttachment(null); setBusy(true);
-    setHistory(h => [question || 'Arquivo: ' + (attachment?.name || ''), ...h.filter(x => x !== question)].slice(0, 30));
+    setMessages([...next, { role: 'assistant', text: '' }]); setPrompt(''); setAttachment(null); setBusy(true);
     try {
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
-        body: JSON.stringify({ model: MODEL, stream: true, temperature: 0.7, max_tokens: 1800, messages: [
-          { role: 'system', content: 'Você é o Veloce AI, um assistente útil, direto e cuidadoso. Responda em português brasileiro por padrão. Seja claro e honesto sobre limitações.' },
-          ...next.map(m => ({ role: m.role, content: m.role === 'user' && m === userMessage ? userText : m.text }))
-        ] })
+      const content: any[] = [{ type: 'text', text: userText }];
+      if (userMessage.image) content.push({ type: 'image_url', image_url: { url: userMessage.image } });
+      const apiMessages = [
+        { role: 'system', content: 'Você é o Veloce AI, um assistente útil, rápido e cuidadoso. Responda em português brasileiro por padrão. Seja claro e honesto sobre limitações.' },
+        ...next.map((m, i) => ({ role: m.role, content: m.role === 'user' && i === next.length - 1 ? (userMessage.image ? content : userText) : m.text }))
+      ];
+      const response = await fetch(API_ENDPOINT, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'X-OpenRouter-Key': apiKey } : {}) },
+        body: JSON.stringify({ model, messages: apiMessages, stream: true, temperature: 0.7, max_tokens: 3000 })
       });
       if (!response.ok) {
         const detail = await response.text();
-        throw new Error(response.status === 401 ? 'Chave Groq inválida. Confira a chave nas configurações.' : response.status === 429 ? 'Limite gratuito atingido. Aguarde um pouco e tente novamente.' : 'Erro do provedor (' + response.status + '): ' + detail.slice(0, 180));
+        throw new Error(response.status === 401 ? 'Chave OpenRouter inválida. Confira as configurações.' : response.status === 429 ? 'Limite do provedor atingido. Aguarde e tente novamente.' : detail.slice(0, 240) || 'Falha ao conectar ao modelo.');
       }
-      if (!response.body) throw new Error('O provedor não retornou um fluxo de resposta.');
+      if (!response.body) throw new Error('O serviço não retornou resposta em streaming.');
       const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = ''; let answer = '';
       while (true) {
         const { value, done } = await reader.read(); if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n'); buffer = lines.pop() || '';
+        buffer += decoder.decode(value, { stream: true }); const lines = buffer.split('\n'); buffer = lines.pop() || '';
         for (const line of lines) {
-          if (!line.startsWith('data: ')) continue;
-          const data = line.slice(6).trim(); if (data === '[DONE]') continue;
-          try { const chunk = JSON.parse(data); answer += chunk.choices?.[0]?.delta?.content || ''; setMessages([...next, { role: 'assistant', text: answer }]); } catch { /* ignore incomplete event */ }
+          if (!line.startsWith('data:')) continue;
+          const data = line.slice(5).trim(); if (!data || data === '[DONE]') continue;
+          try { const chunk = JSON.parse(data); answer += chunk.choices?.[0]?.delta?.content || ''; setMessages([...next, { role: 'assistant', text: answer }]); }
+          catch { /* ignore incomplete stream event */ }
         }
       }
-      if (!answer) setMessages([...next, { role: 'assistant', text: 'Não recebi texto do modelo. Tente novamente.' }]);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Falha ao conectar com o serviço de IA.';
-      setMessages([...next, { role: 'assistant', text: '⚠️ ' + message }]);
+      const completed = [...next, { role: 'assistant' as const, text: answer || 'Não recebi texto do modelo. Tente novamente.' }];
+      setMessages(completed); saveCurrent(completed);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro de conexão.';
+      const failed = [...next, { role: 'assistant' as const, text: '⚠️ ' + msg }];
+      setMessages(failed); saveCurrent(failed);
     } finally { setBusy(false); }
   };
+  const exportChat = () => {
+    const body = messages.map(m => (m.role === 'user' ? 'Você' : 'Veloce AI') + ':\n' + m.text).join('\n\n');
+    const blob = new Blob([body], { type: 'text/plain;charset=utf-8' }); const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'conversa-veloce-ai.txt'; a.click(); URL.revokeObjectURL(url);
+  };
+  const copyText = async (text: string) => { try { await navigator.clipboard.writeText(text); setNotice('Resposta copiada.'); } catch { setNotice('Não foi possível copiar neste aparelho.'); } };
 
-  const openHistory = (item: string) => { setMessages([{ role: 'user', text: item }]); setMenu(false); };
-  const latestAnswer = [...messages].reverse().find(m => m.role === 'assistant' && m.text)?.text || '';
-
-  return <div className="app">
+  return <div className={'app ' + (theme === 'light' ? 'light' : '')}>
     <aside className={menu ? 'sidebar open' : 'sidebar'}>
-      <div className="brand"><div className="logo">V</div><div><b>Veloce AI</b><small>Seu espaço de ideias</small></div><button className="icon-btn close" onClick={() => setMenu(false)} aria-label="Fechar menu"><X /></button></div>
-      <button className="new-chat" onClick={fresh}><Plus size={18}/> Nova conversa</button>
-      <div className="nav-label">ESPAÇO</div><button className="nav-item active"><MessageSquare/> Conversas</button><button className="nav-item" onClick={() => setNotice('A busca na web será ativada em uma próxima atualização.')}><Search/> Explorar</button>
-      <div className="nav-label recent">RECENTES</div>{history.slice(0, 10).map((h, i) => <button className="history" key={i} onClick={() => openHistory(h)}>{h}</button>)}
-      <div className="side-bottom"><button className="nav-item" onClick={() => { setKeyDraft(apiKey); setSettingsOpen(true); }}><Settings/> Configurações</button><div className="profile"><div className="avatar">V</div><div><b>Veloce AI</b><small>{apiKey ? 'Modelo conectado' : 'Configure seu modelo'}</small></div></div></div>
+      <div className="brand"><div className="logo">V</div><div><b>Veloce AI</b><small>Seu espaço de ideias</small></div><button className="icon-btn close" onClick={() => setMenu(false)} aria-label="Fechar"><X/></button></div>
+      <button className="new-chat" onClick={fresh}><SquarePen size={18}/> Nova conversa</button>
+      <div className="nav-label">SEU ESPAÇO</div><button className="nav-item active"><MessageSquare/> Conversas</button>
+      <button className="nav-item" onClick={() => setNotice('A pesquisa na web ainda precisa de um serviço de busca conectado.')}><Globe/> Explorar</button>
+      <div className="history-search"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar conversas"/></div>
+      <div className="nav-label recent">RECENTES</div>
+      <div className="history-list">{filteredChats.map(chat => <div className={'history-row ' + (chat.id === activeId ? 'selected' : '')} key={chat.id}><button className="history" onClick={() => openChat(chat)}>{chat.title}</button><button className="delete-chat" onClick={() => removeChat(chat.id)} aria-label="Excluir conversa"><Trash2 size={14}/></button></div>)}</div>
+      <div className="side-bottom"><button className="nav-item" onClick={() => { setKeyDraft(apiKey); setModelDraft(model); setSettingsOpen(true); }}><Settings/> Configurações</button><div className="profile"><div className="avatar">V</div><div><b>Veloce AI</b><small>{apiKey ? 'OpenRouter configurado' : 'Configure seu modelo'}</small></div></div></div>
     </aside>
     <main className="main">
-      <header><button className="icon-btn mobile" onClick={() => setMenu(!menu)} aria-label="Abrir menu"><Menu/></button><div className="model">Veloce AI <span>• {apiKey ? 'Groq · ' + MODEL : 'Assistente'}</span></div><button className="icon-btn desktop" onClick={() => setMenu(!menu)} aria-label="Menu"><PanelLeftClose/></button></header>
+      <header><button className="icon-btn mobile" onClick={() => setMenu(!menu)} aria-label="Abrir menu"><Menu/></button><div className="model">Veloce AI <span>• {model}</span></div><div className="header-actions"><button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Alternar tema">{theme === 'dark' ? <Sun/> : <Moon/>}</button>{messages.length > 0 && <button className="icon-btn" onClick={exportChat} title="Exportar conversa"><Download/></button>}<button className="icon-btn desktop" onClick={() => setMenu(!menu)} aria-label="Menu"><PanelLeftClose/></button></div></header>
       <section className="conversation">
-        {messages.length === 0 ? <div className="welcome"><div className="spark"><Sparkles size={25}/></div><h1>O que vamos fazer hoje?</h1><p>Uma conversa simples, rápida e inteligente.</p><div className="suggestions">
+        {messages.length === 0 ? <div className="welcome"><div className="spark"><Sparkles size={25}/></div><h1>Olá! O que vamos criar?</h1><p>Uma inteligência artificial para suas ideias, estudos e projetos.</p><div className="suggestions">
           <button onClick={() => setPrompt('Me ajude a organizar minhas ideias')}><Sparkles/><span><b>Organize suas ideias</b><small>Transforme pensamentos em planos</small></span></button>
           <button onClick={() => setPrompt('Explique um assunto de forma simples')}><Globe/><span><b>Aprenda algo novo</b><small>Explicações claras e objetivas</small></span></button>
-          <button onClick={() => setPrompt('Crie um exemplo de código')}><Code2/><span><b>Ajuda com programação</b><small>Entenda e crie código</small></span></button>
+          <button onClick={() => setPrompt('Crie e explique um exemplo de código')}><Code2/><span><b>Ajuda com programação</b><small>Entenda e crie código</small></span></button>
           <button onClick={() => setPrompt('Me ajude a escrever um texto')}><FileText/><span><b>Escreva melhor</b><small>Textos, ideias e rascunhos</small></span></button>
-        </div></div> : <div className="messages">{messages.map((m, i) => <div className={'message ' + m.role} key={i}><div className="message-avatar">{m.role === 'assistant' ? 'V' : 'U'}</div><div className="message-content">{m.image && <img className="attachment-preview" src={m.image} alt="Anexo"/>}<div className="message-text">{m.text || (busy && i === messages.length - 1 ? ' ' : '')}</div>{m.role === 'assistant' && m.text && <button className="speak-btn" onClick={() => speak(m.text)}><Volume2 size={15}/> Ouvir resposta</button>}</div></div>)}{busy && <div className="typing"><LoaderCircle size={16}/> Veloce está respondendo…</div>}<div ref={bottomRef}/></div>}
+        </div></div> : <div className="messages">{messages.map((m, i) => <div className={'message ' + m.role} key={i}><div className="message-avatar">{m.role === 'assistant' ? 'V' : 'U'}</div><div className="message-content">{m.image && <img className="attachment-preview" src={m.image} alt="Anexo"/>}<div className="message-text">{m.text || (busy && i === messages.length - 1 ? ' ' : '')}</div>{m.role === 'assistant' && m.text && <div className="message-tools"><button onClick={() => copyText(m.text)}><Copy size={14}/> Copiar</button><button onClick={() => speak(m.text)}><Volume2 size={14}/> {speaking ? 'Falando…' : 'Ouvir'}</button></div>}</div></div>)}{busy && <div className="typing"><LoaderCircle size={16}/> Veloce está respondendo…</div>}<div ref={bottomRef}/></div>}
       </section>
       <footer>
-        {attachment && <div className="attachment-chip">{attachment.preview && <img src={attachment.preview} alt="Prévia"/>}<span>{attachment.name}</span><button onClick={() => setAttachment(null)} aria-label="Remover anexo"><X size={15}/></button></div>}
-        <div className="composer"><textarea value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Mensagem para o Veloce AI…" rows={1}/>
-          <div className="composer-actions"><div><button className="tool" title="Anexar arquivo" onClick={() => fileRef.current?.click()}><Paperclip/></button><button className="tool" title="Tirar foto" onClick={takePhoto}><CameraIcon size={18}/></button><button className={listening ? 'tool listening' : 'tool'} title="Falar" onClick={startVoice}><Mic/></button></div><button className="send" onClick={send} disabled={busy || (!prompt.trim() && !attachment)} aria-label="Enviar"><ArrowUp/></button></div>
+        {attachment && <div className="attachment-chip">{attachment.dataUrl && <img src={attachment.dataUrl} alt="Prévia"/>}<span>{attachment.name}</span><button onClick={() => setAttachment(null)} aria-label="Remover anexo"><X size={15}/></button></div>}
+        <div className="composer"><textarea value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Pergunte ao Veloce AI…" rows={1}/>
+          <div className="composer-actions"><div><button className="tool" title="Anexar arquivo" onClick={() => fileRef.current?.click()}><Paperclip/></button><button className="tool" title="Tirar foto" onClick={takePhoto}><Camera size={18}/></button><button className={listening ? 'tool listening' : 'tool'} title="Ditado por voz" onClick={startVoice}><Mic/></button></div><button className="send" onClick={send} disabled={busy || (!prompt.trim() && !attachment)} aria-label="Enviar"><ArrowUp/></button></div>
         </div>
-        <input ref={fileRef} type="file" hidden accept="image/*,.txt,.md,.csv,.json,.xml,.html,.pdf" onChange={e => readFile(e.target.files?.[0])}/>
+        <input ref={fileRef} type="file" hidden accept="image/*,.txt,.md,.csv,.json,.xml,.html,.pdf,.js,.ts,.css,.py" onChange={e => { readFile(e.target.files?.[0]); e.currentTarget.value=''; }}/>
         <small className="disclaimer">O Veloce AI pode cometer erros. Confira informações importantes.</small>
       </footer>
     </main>{menu && <button className="scrim" onClick={() => setMenu(false)} aria-label="Fechar menu"/>}
-    {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}><section className="settings-modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>Configurações</h2><p>Conecte o modelo gratuito do Groq.</p></div><button className="icon-btn" onClick={() => setSettingsOpen(false)}><X/></button></div><label className="field-label" htmlFor="groq-key">Chave de API do Groq</label><input id="groq-key" className="key-input" type="password" value={keyDraft} onChange={e => setKeyDraft(e.target.value)} placeholder="gsk_…"/><p className="helper">Crie uma chave gratuita em <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer">console.groq.com/keys</a>. O Veloce usa o modelo {MODEL} com respostas em streaming.</p><p className="security-note"><KeyRound size={15}/> A chave fica salva localmente neste aparelho. Para um app distribuído ao público, o ideal é movê-la para um servidor seguro.</p><div className="modal-actions"><button className="secondary-btn" onClick={() => { setKeyDraft(''); localStorage.removeItem('veloce-groq-key'); setApiKey(''); setSettingsOpen(false); }}>Remover chave</button><button className="primary-btn" onClick={saveKey}>Salvar conexão</button></div></section></div>}
+    {settingsOpen && <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}><section className="settings-modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>Configurações</h2><p>Personalize o Veloce AI.</p></div><button className="icon-btn" onClick={() => setSettingsOpen(false)}><X/></button></div>
+      <label className="field-label" htmlFor="or-key">Chave OpenRouter (opcional se o servidor estiver configurado)</label><input id="or-key" className="key-input" type="password" value={keyDraft} onChange={e => setKeyDraft(e.target.value)} placeholder="sk-or-…"/>
+      <p className="helper">Crie sua chave em <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">openrouter.ai/keys</a>. Não compartilhe sua chave. Para uso público, configure-a no servidor, não no APK.</p>
+      <label className="field-label" htmlFor="model-select">Modelo de IA</label><select id="model-select" className="key-input" value={modelDraft} onChange={e => setModelDraft(e.target.value)}><option value="openrouter/free">Roteador de modelos gratuitos (automático)</option><option value="meta-llama/llama-3.3-70b-instruct:free">Llama 3.3 70B (gratuito, se disponível)</option><option value="google/gemma-3-27b-it:free">Gemma 3 27B (gratuito, se disponível)</option><option value="qwen/qwen3-4b:free">Qwen 3 4B (gratuito, se disponível)</option></select>
+      <div className="settings-info"><SlidersHorizontal size={16}/> O catálogo e os limites gratuitos podem mudar conforme o OpenRouter.</div>
+      <div className="modal-actions"><button className="secondary-btn" onClick={() => { setKeyDraft(''); setModelDraft(DEFAULT_MODEL); }}>Limpar</button><button className="primary-btn" onClick={saveSettings}>Salvar configurações</button></div></section></div>}
     {notice && <button className="toast" onClick={() => setNotice('')}>{notice} <X size={14}/></button>}
   </div>;
 }
