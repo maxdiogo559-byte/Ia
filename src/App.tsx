@@ -96,7 +96,7 @@ export default function App() {
       if (permission.speechRecognition !== 'granted') { setNotice('Permissão de microfone não concedida.'); return; }
       setListening(true);
       const result = await SpeechRecognition.start({ language: 'pt-BR', maxResults: 1, popup: true, partialResults: false });
-      if (result.matches?.[0]) setPrompt(p => (p ? p + ' ' : '') + result.matches[0]);
+      const transcript = result.matches?.[0]; if (transcript) setPrompt(p => (p ? p + ' ' : '') + transcript);
     } catch { setNotice('Não foi possível iniciar o microfone. Verifique as permissões do Android.'); }
     finally { setListening(false); }
   };
