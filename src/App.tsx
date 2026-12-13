@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { Camera as CapacitorCamera, CameraResultType, CameraSource } from '@capacitor/camera';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
-import { Menu, Plus, MessageSquare, Search, Image as ImageIcon, Paperclip, Mic, ArrowUp, Sparkles, Globe, Code2, FileText, Settings, UserCircle, PanelLeftClose, X, Volume2, VolumeX, SlidersHorizontal, Send, LoaderCircle, KeyRound, Trash2 } from 'lucide-react';
+import { Menu, Plus, MessageSquare, Search, Paperclip, Mic, ArrowUp, Sparkles, Globe, Code2, FileText, Settings, PanelLeftClose, X, Volume2, LoaderCircle, KeyRound, Camera as CameraIcon } from 'lucide-react';
 
 type Message = { role: 'user' | 'assistant'; text: string; image?: string };
 type Attachment = { name: string; type: string; text?: string; preview?: string };
@@ -49,7 +49,7 @@ export default function App() {
 
   const takePhoto = async () => {
     try {
-      const photo = await Camera.getPhoto({ quality: 82, allowEditing: false, resultType: CameraResultType.DataUrl, source: CameraSource.Camera });
+      const photo = await CapacitorCamera.getPhoto({ quality: 82, allowEditing: false, resultType: CameraResultType.DataUrl, source: CameraSource.Camera });
       if (photo.dataUrl) setAttachment({ name: 'Foto da câmera', type: 'image/jpeg', preview: photo.dataUrl });
     } catch (e) { setNotice('A câmera foi cancelada ou a permissão não foi concedida.'); }
   };
@@ -142,7 +142,7 @@ export default function App() {
       <footer>
         {attachment && <div className="attachment-chip">{attachment.preview && <img src={attachment.preview} alt="Prévia"/>}<span>{attachment.name}</span><button onClick={() => setAttachment(null)} aria-label="Remover anexo"><X size={15}/></button></div>}
         <div className="composer"><textarea value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder="Mensagem para o Veloce AI…" rows={1}/>
-          <div className="composer-actions"><div><button className="tool" title="Anexar arquivo" onClick={() => fileRef.current?.click()}><Paperclip/></button><button className="tool" title="Tirar foto" onClick={takePhoto}><Camera size={18}/></button><button className={listening ? 'tool listening' : 'tool'} title="Falar" onClick={startVoice}><Mic/></button></div><button className="send" onClick={send} disabled={busy || (!prompt.trim() && !attachment)} aria-label="Enviar"><ArrowUp/></button></div>
+          <div className="composer-actions"><div><button className="tool" title="Anexar arquivo" onClick={() => fileRef.current?.click()}><Paperclip/></button><button className="tool" title="Tirar foto" onClick={takePhoto}><CameraIcon size={18}/></button><button className={listening ? 'tool listening' : 'tool'} title="Falar" onClick={startVoice}><Mic/></button></div><button className="send" onClick={send} disabled={busy || (!prompt.trim() && !attachment)} aria-label="Enviar"><ArrowUp/></button></div>
         </div>
         <input ref={fileRef} type="file" hidden accept="image/*,.txt,.md,.csv,.json,.xml,.html,.pdf" onChange={e => readFile(e.target.files?.[0])}/>
         <small className="disclaimer">O Veloce AI pode cometer erros. Confira informações importantes.</small>
