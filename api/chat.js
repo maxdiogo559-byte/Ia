@@ -31,7 +31,6 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     if (!upstream.body) return res.end();
     const reader = upstream.body.getReader();
-    req.on('close', () => reader.cancel().catch(() => {}));
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
