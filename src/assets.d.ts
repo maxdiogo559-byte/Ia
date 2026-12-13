@@ -1,1 +1,4 @@
-declare module '*?url' {\n  const assetUrl: string;\n  export default assetUrl;\n}\n
+declare module '*?url' {
+  const assetUrl: string;
+  export default assetUrl;
+}
