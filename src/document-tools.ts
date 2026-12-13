@@ -53,10 +53,10 @@ export async function exportPowerPoint(source: string, title: string, style = 'M
     slide.addShape(pptx.ShapeType.rect, { x: 0.68, y: 1.48, w: 1.05, h: 0.07, line: { color: palette.accent, transparency: 100 }, fill: { color: palette.accent } });
     if (bullets.length) {
       slide.addText(bullets.slice(0, 8).map(text => ({ text, options: { bullet: { indent: 16 }, hanging: 4, breakLine: true } })), {
-        x: 0.85, y: 1.9, w: 11.3, h: 4.8, fontFace: 'Aptos', fontSize: 19, color: palette.text, paraSpaceAfterPt: 14, breakLine: false, valign: 'mid', margin: 0.08
+        x: 0.85, y: 1.9, w: 11.3, h: 4.8, fontFace: 'Aptos', fontSize: 19, color: palette.text, paraSpaceAfterPt: 14, breakLine: false, margin: 0.08
       });
     } else {
-      slide.addText(block.slice(0, 1800), { x: 0.85, y: 1.9, w: 11.3, h: 4.8, fontFace: 'Aptos', fontSize: 18, color: palette.text, valign: 'mid', breakLine: false, margin: 0.08 });
+      slide.addText(block.slice(0, 1800), { x: 0.85, y: 1.9, w: 11.3, h: 4.8, fontFace: 'Aptos', fontSize: 18, color: palette.text, breakLine: false, margin: 0.08 });
     }
     slide.addText('VELOCE AI  •  ' + String(index + 1).padStart(2, '0'), { x: 0.7, y: 7.08, w: 11.9, h: 0.2, fontFace: 'Aptos', fontSize: 9, color: palette.accent, align: 'right', margin: 0 });
   });
